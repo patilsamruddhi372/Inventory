@@ -1,2280 +1,1726 @@
-// app-example/screens/EWayBillScreen.tsx
+// screens/GenerateEWayBillScreen.tsx
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   StyleSheet,
-  FlatList,
-  RefreshControl,
-  StatusBar,
-  TouchableOpacity,
-  TextInput,
   ScrollView,
-  Dimensions,
+  TextInput,
+  TouchableOpacity,
+  Text,
+  StatusBar,
+  KeyboardAvoidingView,
   Platform,
   Alert,
-  Text,
   Animated,
   Modal,
-  KeyboardAvoidingView,
-  Keyboard,
-  TouchableWithoutFeedback,
   ActivityIndicator,
+  FlatList,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
-import { Header } from '../components/common/Header';
-import { Card } from '../components/common/Card';
-import { Typography } from '../components/common/Typography';
-import { Button } from '../components/common/Button';
-import { StatusBadge } from '../components/common/StatusBadge';
-import { BottomNavigation } from '../components/common/BottomNavigation';
-import { CountdownTimer } from '../components/eway/CountdownTimer';
-import { ValidationWarning } from '../components/eway/ValidationWarning';
-import { colors } from '../theme/colors';
-import { spacing, borderRadius } from '../theme/spacing';
-import {
-  isInvoiceEligible,
-  validateEWayBillForm,
-  validateVehicleNumber,
-  calculateValidity,
-  calculateExpiryDate,
-  canBeCancelled,
-  generateEWayBillNumber,
-  GST_RULES,
-  isExpired,
-  getEligibilityMessage,
-} from '../utils/eWayBillUtils';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../types/navigation';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const CARD_WIDTH = (SCREEN_WIDTH - spacing.base * 2 - spacing.sm) / 2;
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
-// ─── Types ───────────────────────────────────────────────────────────
-interface EWayBill {
-  id: string;
-  billNumber: string;
-  invoiceId: string;
-  invoiceNumber: string;
-  partyName: string;
+// ─── COLORS ──────────────────────────────────────────────
+const COLORS = {
+  primary: '#4F46E5',
+  primaryLight: '#EEF2FF',
+  success: '#10B981',
+  successLight: '#ECFDF5',
+  danger: '#EF4444',
+  dangerLight: '#FEF2F2',
+  warning: '#F59E0B',
+  warningLight: '#FFFBEB',
+  background: '#F8FAFC',
+  card: '#FFFFFF',
+  text: '#111827',
+  textSecondary: '#6B7280',
+  textTertiary: '#9CA3AF',
+  border: '#E5E7EB',
+  borderLight: '#F3F4F6',
+};
+
+const SHADOWS = {
+  small: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  medium: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+};
+
+// ─── TYPES ───────────────────────────────────────────────
+interface FormData {
+  invoiceNo: string;
+  invoiceDate: string;
+  customerName: string;
+  totalInvoiceValue: string;
+  fromGstin: string;
+  fromBusinessName: string;
+  fromState: string;
+  fromAddress: string;
+  fromPincode: string;
+  toGstin: string;
+  toPartyName: string;
+  toState: string;
+  toAddress: string;
+  toPincode: string;
+  transporterId: string;
   transporterName: string;
-  vehicleNumber: string;
-  distance: number;
-  validFrom: string;
-  validTo: string;
-  amount: number;
-  status: 'active' | 'expired' | 'cancelled';
+  transporterPhone: string;
+  documentNo: string;
+  documentDate: string;
   transportMode: string;
-  createdAt: string;
+  approxDistance: string;
+  vehicleNumber: string;
 }
 
 interface Invoice {
   id: string;
   number: string;
-  party: string;
-  amount: number;
+  date: string;
+  customerName: string;
+  totalAmount: number;
+  buyerGstin: string;
+  buyerName: string;
+  buyerState: string;
+  buyerAddress: string;
+  buyerPincode: string;
 }
 
-// ─── Mock Data ───────────────────────────────────────────────────────
-const mockEWayBills: EWayBill[] = [
+interface SavedTransporter {
+  id: string;
+  gstin: string;
+  name: string;
+  phone: string;
+  lastUsed: string;
+}
+
+// ─── MOCK DATA ───────────────────────────────────────────
+const MOCK_INVOICES: Invoice[] = [
   {
     id: '1',
-    billNumber: 'EWB-24001234567890',
-    invoiceId: 'inv1',
-    invoiceNumber: 'INV-2024-001',
-    partyName: 'ABC Traders',
-    transporterName: 'Fast Logistics',
-    vehicleNumber: 'MH12AB1234',
-    distance: 450,
-    validFrom: '2024-01-15',
-    validTo: '2024-01-17',
-    amount: 125000,
-    status: 'active',
-    transportMode: 'road',
-    createdAt: '2024-01-15T10:00:00Z',
+    number: 'INV-2024-001',
+    date: '2024-01-15',
+    customerName: 'ABC Traders Pvt Ltd',
+    totalAmount: 578200,
+    buyerGstin: '29ABCDE1234F1Z5',
+    buyerName: 'ABC Traders Pvt Ltd',
+    buyerState: 'Karnataka',
+    buyerAddress: '45, Industrial Area, Whitefield, Bangalore',
+    buyerPincode: '560066',
   },
   {
     id: '2',
-    billNumber: 'EWB-24001234567891',
-    invoiceId: 'inv2',
-    invoiceNumber: 'INV-2024-002',
-    partyName: 'XYZ Enterprises',
-    transporterName: 'Quick Transport',
-    vehicleNumber: 'KA01CD5678',
-    distance: 280,
-    validFrom: '2024-01-10',
-    validTo: '2024-01-12',
-    amount: 85000,
-    status: 'expired',
-    transportMode: 'road',
-    createdAt: '2024-01-10T10:00:00Z',
+    number: 'INV-2024-002',
+    date: '2024-01-16',
+    customerName: 'XYZ Enterprises',
+    totalAmount: 125000,
+    buyerGstin: '07XYZAB1234C5D6',
+    buyerName: 'XYZ Enterprises',
+    buyerState: 'Delhi',
+    buyerAddress: '12, Connaught Place, New Delhi',
+    buyerPincode: '110001',
   },
   {
     id: '3',
-    billNumber: 'EWB-24001234567892',
-    invoiceId: 'inv3',
-    invoiceNumber: 'INV-2024-003',
-    partyName: 'Global Industries',
-    transporterName: 'Swift Movers',
-    vehicleNumber: 'GJ05EF9012',
-    distance: 180,
-    validFrom: '2024-01-08',
-    validTo: '2024-01-09',
-    amount: 45000,
-    status: 'cancelled',
-    transportMode: 'road',
-    createdAt: '2024-01-08T10:00:00Z',
+    number: 'INV-2024-003',
+    date: '2024-01-17',
+    customerName: 'Tech Solutions Inc',
+    totalAmount: 345600,
+    buyerGstin: '33MNOPQ9012R3S7',
+    buyerName: 'Tech Solutions Inc',
+    buyerState: 'Tamil Nadu',
+    buyerAddress: '78, Anna Nagar, Chennai',
+    buyerPincode: '600040',
   },
   {
     id: '4',
-    billNumber: 'EWB-24001234567893',
-    invoiceId: 'inv4',
-    invoiceNumber: 'INV-2024-004',
-    partyName: 'Metro Supplies',
-    transporterName: 'Express Cargo',
-    vehicleNumber: 'DL08GH3456',
-    distance: 320,
-    validFrom: '2024-01-16',
-    validTo: '2024-01-18',
-    amount: 92000,
-    status: 'active',
-    transportMode: 'road',
-    createdAt: '2024-01-16T10:00:00Z',
+    number: 'INV-2024-004',
+    date: '2024-01-18',
+    customerName: 'Global Industries Ltd',
+    totalAmount: 892100,
+    buyerGstin: '24PQRST1234U5V6',
+    buyerName: 'Global Industries Ltd',
+    buyerState: 'Gujarat',
+    buyerAddress: '56, GIDC, Vatva, Ahmedabad',
+    buyerPincode: '382445',
   },
 ];
 
-const mockInvoices: Invoice[] = [
-  { id: '1', number: 'INV-2024-005', party: 'New Customer Ltd', amount: 75000 },
-  { id: '2', number: 'INV-2024-006', party: 'Best Traders', amount: 120000 },
-  { id: '3', number: 'INV-2024-007', party: 'Prime Enterprises', amount: 45000 },
-  { id: '4', number: 'INV-2024-008', party: 'Elite Solutions', amount: 95000 },
+const MOCK_TRANSPORTERS: SavedTransporter[] = [
+  {
+    id: '1',
+    gstin: '27AABCT1234D1ZP',
+    name: 'Fast Logistics Pvt Ltd',
+    phone: '+91 98765 43210',
+    lastUsed: '2024-01-15',
+  },
+  {
+    id: '2',
+    gstin: '27BCDEA5678E2ZQ',
+    name: 'Quick Transport Services',
+    phone: '+91 98765 43211',
+    lastUsed: '2024-01-10',
+  },
+  {
+    id: '3',
+    gstin: '33CDEFB9012F3ZR',
+    name: 'Express Cargo',
+    phone: '+91 98765 43212',
+    lastUsed: '2024-01-08',
+  },
+  {
+    id: '4',
+    gstin: '29GHIJK3456L7MN',
+    name: 'Delhi Fast Movers',
+    phone: '+91 98765 43213',
+    lastUsed: '2024-01-05',
+  },
 ];
 
-const transportModes = [
-  { key: 'road', label: 'Road', icon: 'truck-delivery', lib: 'mci' },
-  { key: 'rail', label: 'Rail', icon: 'train', lib: 'mci' },
-  { key: 'air', label: 'Air', icon: 'airplane', lib: 'ion' },
-  { key: 'ship', label: 'Ship', icon: 'ferry', lib: 'mci' },
+const TRANSPORT_MODES = ['Road', 'Rail', 'Air', 'Ship'];
+
+const STATES = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
+  'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
+  'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
+  'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab',
+  'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
+  'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Delhi', 'Jammu & Kashmir',
 ];
 
-const vehicleTypes = [
-  { key: 'regular', label: 'Regular' },
-  { key: 'over_dimensional', label: 'Over Dimensional' },
-];
+// ─── UTILITY FUNCTIONS ───────────────────────────────────
+const validateVehicleNumber = (vehicleNo: string): { isValid: boolean; error?: string } => {
+  if (!vehicleNo) return { isValid: false, error: 'Required' };
+  
+  const cleaned = vehicleNo.replace(/[-\s]/g, '').toUpperCase();
+  const regex = /^[A-Z]{2}\d{2}[A-Z]{1,2}\d{4}$/;
+  
+  if (!regex.test(cleaned)) {
+    return { isValid: false, error: 'Invalid format (e.g., MH-12-AB-1234)' };
+  }
+  
+  return { isValid: true };
+};
 
-// ─── Reusable Sub-Components ─────────────────────────────────────────
+const formatVehicleNumber = (input: string): string => {
+  const cleaned = input.replace(/[-\s]/g, '').toUpperCase();
+  if (cleaned.length <= 4) return cleaned;
+  if (cleaned.length <= 6) return `${cleaned.slice(0, 4)}-${cleaned.slice(4)}`;
+  if (cleaned.length <= 10) return `${cleaned.slice(0, 4)}-${cleaned.slice(4, 6)}-${cleaned.slice(6)}`;
+  return `${cleaned.slice(0, 4)}-${cleaned.slice(4, 6)}-${cleaned.slice(6, 10)}`;
+};
 
-const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
+const calculateDistance = async (fromPincode: string, toPincode: string): Promise<number> => {
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      const distance = Math.floor(Math.random() * 950) + 50;
+      resolve(distance);
+    }, 1500);
+  });
+};
 
-/** Pill-shaped filter chip */
-const FilterChip: React.FC<{
-  label: string;
-  count: number;
-  active: boolean;
-  color: string;
-  onPress: () => void;
-}> = ({ label, count, active, color, onPress }) => {
-  const scale = useRef(new Animated.Value(1)).current;
+const formatDate = (dateStr: string) => {
+  const date = new Date(dateStr);
+  return date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+};
 
-  const handlePressIn = () => {
-    Animated.spring(scale, { toValue: 0.94, useNativeDriver: true }).start();
+const formatCurrency = (amount: number) => `₹${amount.toLocaleString('en-IN')}`;
+
+// ─── MAIN COMPONENT ──────────────────────────────────────
+export default function GenerateEWayBillScreen() {
+  const navigation = useNavigation<NavigationProp>();
+  const insets = useSafeAreaInsets();
+  const buttonScale = useRef(new Animated.Value(1)).current;
+
+  const [formData, setFormData] = useState<FormData>({
+    invoiceNo: '',
+    invoiceDate: '',
+    customerName: '',
+    totalInvoiceValue: '',
+    fromGstin: '27AABCU9603R1ZM',
+    fromBusinessName: 'My Business Enterprises',
+    fromState: 'Maharashtra',
+    fromAddress: '123, Business Park, Andheri East, Mumbai',
+    fromPincode: '400069',
+    toGstin: '',
+    toPartyName: '',
+    toState: '',
+    toAddress: '',
+    toPincode: '',
+    transporterId: '',
+    transporterName: '',
+    transporterPhone: '',
+    documentNo: '',
+    documentDate: '',
+    transportMode: 'Road',
+    approxDistance: '',
+    vehicleNumber: '',
+  });
+
+  const [errors, setErrors] = useState<Partial<FormData>>({});
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
+  const [showTransporterModal, setShowTransporterModal] = useState(false);
+  const [showStateModal, setShowStateModal] = useState(false);
+  const [calculatingDistance, setCalculatingDistance] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+
+  const updateField = (field: keyof FormData, value: string) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
   };
-  const handlePressOut = () => {
-    Animated.spring(scale, { toValue: 1, friction: 3, useNativeDriver: true }).start();
+
+  // ✅ Auto-fill from Invoice
+  const handleSelectInvoice = (invoice: Invoice) => {
+    setSelectedInvoice(invoice);
+    setFormData((prev) => ({
+      ...prev,
+      invoiceNo: invoice.number,
+      invoiceDate: invoice.date,
+      customerName: invoice.customerName,
+      totalInvoiceValue: invoice.totalAmount.toString(),
+      toGstin: invoice.buyerGstin,
+      toPartyName: invoice.buyerName,
+      toState: invoice.buyerState,
+      toAddress: invoice.buyerAddress,
+      toPincode: invoice.buyerPincode,
+    }));
+    setShowInvoiceModal(false);
+    Alert.alert('✓ Invoice Loaded', 'All invoice details have been auto-filled!');
+  };
+
+  // ✅ Auto-fill Saved Transporter
+  const handleSelectTransporter = (transporter: SavedTransporter) => {
+    setFormData((prev) => ({
+      ...prev,
+      transporterId: transporter.gstin,
+      transporterName: transporter.name,
+      transporterPhone: transporter.phone,
+    }));
+    setShowTransporterModal(false);
+  };
+
+  // ✅ Auto-calculate Distance
+  const handleAutoCalculateDistance = async () => {
+    if (!formData.fromPincode || !formData.toPincode) {
+      Alert.alert('Missing Information', 'Please enter both From and To pincodes');
+      return;
+    }
+
+    setCalculatingDistance(true);
+    try {
+      const distance = await calculateDistance(formData.fromPincode, formData.toPincode);
+      updateField('approxDistance', distance.toString());
+      Alert.alert(
+        '✓ Distance Calculated',
+        `Approximate distance: ${distance} km\n\nBased on pincodes:\n${formData.fromPincode} → ${formData.toPincode}`
+      );
+    } catch (error) {
+      Alert.alert('Error', 'Failed to calculate distance. Please try again.');
+    } finally {
+      setCalculatingDistance(false);
+    }
+  };
+
+  // ✅ Vehicle Number Format Validation
+  const handleVehicleNumberChange = (text: string) => {
+    const formatted = formatVehicleNumber(text);
+    updateField('vehicleNumber', formatted);
+    
+    if (text.length > 0) {
+      const validation = validateVehicleNumber(text);
+      if (!validation.isValid) {
+        setErrors((prev) => ({ ...prev, vehicleNumber: validation.error }));
+      }
+    }
+  };
+
+  const validateForm = (): boolean => {
+    const newErrors: Partial<FormData> = {};
+
+    if (!formData.invoiceNo.trim()) newErrors.invoiceNo = 'Required';
+    if (!formData.invoiceDate.trim()) newErrors.invoiceDate = 'Required';
+    if (!formData.customerName.trim()) newErrors.customerName = 'Required';
+    if (!formData.totalInvoiceValue.trim()) {
+      newErrors.totalInvoiceValue = 'Required';
+    } else if (parseFloat(formData.totalInvoiceValue) < 50000) {
+      newErrors.totalInvoiceValue = 'Minimum ₹50,000';
+    }
+
+    if (!formData.toGstin.trim()) {
+      newErrors.toGstin = 'Required';
+    } else if (formData.toGstin.length !== 15) {
+      newErrors.toGstin = 'Must be 15 characters';
+    }
+    if (!formData.toPartyName.trim()) newErrors.toPartyName = 'Required';
+    if (!formData.toState.trim()) newErrors.toState = 'Required';
+
+    if (!formData.approxDistance.trim()) {
+      newErrors.approxDistance = 'Required';
+    } else if (parseInt(formData.approxDistance) <= 0) {
+      newErrors.approxDistance = 'Must be > 0';
+    }
+    
+    if (!formData.vehicleNumber.trim()) {
+      newErrors.vehicleNumber = 'Required';
+    } else {
+      const validation = validateVehicleNumber(formData.vehicleNumber);
+      if (!validation.isValid) {
+        newErrors.vehicleNumber = validation.error;
+      }
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handlePrepare = () => {
+    Animated.sequence([
+      Animated.timing(buttonScale, { toValue: 0.96, duration: 100, useNativeDriver: true }),
+      Animated.timing(buttonScale, { toValue: 1, duration: 100, useNativeDriver: true }),
+    ]).start();
+
+    if (validateForm()) {
+      const isNewTransporter = !MOCK_TRANSPORTERS.find(
+        t => t.gstin === formData.transporterId
+      );
+      
+      if (isNewTransporter && formData.transporterId && formData.transporterName) {
+        Alert.alert(
+          '✓ E-Way Bill Prepared',
+          'Your E-Way Bill has been generated successfully!\n\nTransporter saved to your list for future use.',
+          [{ text: 'OK', onPress: () => navigation.goBack() }]
+        );
+      } else {
+        Alert.alert(
+          '✓ E-Way Bill Prepared',
+          'Your E-Way Bill has been generated successfully!',
+          [{ text: 'OK', onPress: () => navigation.goBack() }]
+        );
+      }
+    }
   };
 
   return (
-    <AnimatedTouchable
-      activeOpacity={0.8}
-      onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      style={[
-        styles.filterChip,
-        active && { backgroundColor: color + '18', borderColor: color },
-        { transform: [{ scale }] },
-      ]}
-    >
-      <Text
-        style={[
-          styles.filterChipLabel,
-          { color: active ? color : colors.textSecondary },
-          active && { fontWeight: '600' },
-        ]}
-      >
-        {label}
-      </Text>
-      <View
-        style={[
-          styles.filterChipBadge,
-          { backgroundColor: active ? color : colors.surfaceLight },
-        ]}
-      >
-        <Text
-          style={[
-            styles.filterChipBadgeText,
-            { color: active ? '#fff' : colors.textTertiary },
-          ]}
-        >
-          {count}
-        </Text>
-      </View>
-    </AnimatedTouchable>
-  );
-};
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor={COLORS.card} />
 
-/** Stat card in the header */
-const StatCard: React.FC<{
-  icon: string;
-  iconColor: string;
-  bgColor: string;
-  value: string;
-  label: string;
-}> = ({ icon, iconColor, bgColor, value, label }) => (
-  <View style={[styles.statCard, { backgroundColor: bgColor }]}>
-    <View style={[styles.statIconWrap, { backgroundColor: iconColor + '22' }]}>
-      <Ionicons name={icon as any} size={18} color={iconColor} />
-    </View>
-    <Text style={[styles.statValue, { color: iconColor }]}>{value}</Text>
-    <Text style={styles.statLabel}>{label}</Text>
-  </View>
-);
-
-/** Floating search bar */
-const FloatingSearchBar: React.FC<{
-  value: string;
-  onChangeText: (t: string) => void;
-  onClear: () => void;
-}> = ({ value, onChangeText, onClear }) => (
-  <View style={styles.searchContainer}>
-    <Feather name="search" size={18} color={colors.textTertiary} />
-    <TextInput
-      style={styles.searchInput}
-      placeholder="Search by bill no, party, vehicle…"
-      placeholderTextColor={colors.textTertiary}
-      value={value}
-      onChangeText={onChangeText}
-      returnKeyType="search"
-    />
-    {value.length > 0 && (
-      <TouchableOpacity onPress={onClear} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-        <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
-      </TouchableOpacity>
-    )}
-  </View>
-);
-
-/** Section divider with label */
-const SectionHeader: React.FC<{ title: string; right?: string }> = ({ title, right }) => (
-  <View style={styles.sectionHeader}>
-    <Text style={styles.sectionHeaderTitle}>{title}</Text>
-    {right && <Text style={styles.sectionHeaderRight}>{right}</Text>}
-  </View>
-);
-
-/** Form field wrapper */
-const FormField: React.FC<{
-  label: string;
-  required?: boolean;
-  children: React.ReactNode;
-  hint?: string;
-}> = ({ label, required, children, hint }) => (
-  <View style={styles.formField}>
-    <View style={styles.formLabelRow}>
-      <Text style={styles.formLabel}>{label}</Text>
-      {required && <Text style={styles.formRequired}>*</Text>}
-    </View>
-    {children}
-    {hint && <Text style={styles.formHint}>{hint}</Text>}
-  </View>
-);
-
-/** Stepped progress indicator for the generate modal */
-const StepIndicator: React.FC<{ current: number; total: number }> = ({ current, total }) => (
-  <View style={styles.stepRow}>
-    {Array.from({ length: total }).map((_, i) => (
-      <View key={i} style={styles.stepItemWrap}>
-        <View
-          style={[
-            styles.stepDot,
-            i < current
-              ? styles.stepDotCompleted
-              : i === current
-              ? styles.stepDotActive
-              : styles.stepDotInactive,
-          ]}
-        >
-          {i < current ? (
-            <Ionicons name="checkmark" size={12} color="#fff" />
-          ) : (
-            <Text
-              style={[
-                styles.stepDotText,
-                i === current && { color: '#fff' },
-              ]}
-            >
-              {i + 1}
-            </Text>
-          )}
-        </View>
-        {i < total - 1 && (
-          <View
-            style={[
-              styles.stepLine,
-              i < current && { backgroundColor: colors.primary },
-            ]}
-          />
-        )}
-      </View>
-    ))}
-  </View>
-);
-
-// ─── Main Component ──────────────────────────────────────────────────
-
-export default function EWayBillScreen() {
-  const navigation = useNavigation<NavigationProp>();
-  const route = useRoute();
-  const params = route.params as any;
-
-  // ── State ────────────────────────────────────────────
-  const [refreshing, setRefreshing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeFilter, setActiveFilter] = useState('all');
-  const [activeTab, setActiveTab] = useState('EWayBill');
-  const [generating, setGenerating] = useState(false);
-
-  // Modals
-  const [showGenerateModal, setShowGenerateModal] = useState(false);
-  const [showBillDetails, setShowBillDetails] = useState(false);
-  const [selectedBill, setSelectedBill] = useState<EWayBill | null>(null);
-  const [showInvoiceSelector, setShowInvoiceSelector] = useState(false);
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
-
-  // Generate form
-  const [formStep, setFormStep] = useState(0); // 0: invoice, 1: transport, 2: review
-  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
-  const [transporterName, setTransporterName] = useState('');
-  const [transporterId, setTransporterId] = useState('');
-  const [vehicleNumber, setVehicleNumber] = useState('');
-  const [selectedTransportMode, setSelectedTransportMode] = useState('road');
-  const [selectedVehicleType, setSelectedVehicleType] = useState('regular');
-  const [distance, setDistance] = useState('');
-  const [calculatedValidity, setCalculatedValidity] = useState(0);
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
-
-  // Animations
-  const fabScale = useRef(new Animated.Value(1)).current;
-  const headerOpacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(headerOpacity, {
-      toValue: 1,
-      duration: 500,
-      useNativeDriver: true,
-    }).start();
-  }, []);
-
-  // Auto-calculate validity
-  useEffect(() => {
-    const dist = parseFloat(distance);
-    if (!isNaN(dist) && dist > 0) {
-      setCalculatedValidity(calculateValidity(dist));
-    } else {
-      setCalculatedValidity(0);
-    }
-  }, [distance]);
-
-  // Pre-fill from navigation params
-  useEffect(() => {
-    if (params?.invoiceId) {
-      const inv = mockInvoices.find((i) => i.id === params.invoiceId);
-      if (inv) {
-        setSelectedInvoice(inv);
-        setShowGenerateModal(true);
-      }
-    }
-    if (params?.billNumber) {
-      const bill = mockEWayBills.find((b) => b.billNumber === params.billNumber);
-      if (bill) {
-        setSelectedBill(bill);
-        setShowBillDetails(true);
-      }
-    }
-  }, [params?.invoiceId, params?.billNumber]);
-
-  // ── Helpers ──────────────────────────────────────────
-  const formatDate = (d: string) =>
-    new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-
-  const formatCurrency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
-
-  const statusMeta = (s: string) => {
-    switch (s) {
-      case 'active':
-        return { label: 'Active', color: colors.success, icon: 'checkmark-circle' };
-      case 'expired':
-        return { label: 'Expired', color: colors.error, icon: 'time-outline' };
-      case 'cancelled':
-        return { label: 'Cancelled', color: colors.textTertiary, icon: 'close-circle' };
-      default:
-        return { label: s, color: colors.textTertiary, icon: 'help-circle' };
-    }
-  };
-
-  // ── Derived ──────────────────────────────────────────
-  const counts = useMemo(() => {
-    const c = { all: 0, active: 0, expired: 0, cancelled: 0, totalValue: 0 };
-    mockEWayBills.forEach((b) => {
-      c.all++;
-      c[b.status]++;
-      c.totalValue += b.amount;
-    });
-    return c;
-  }, []);
-
-  const filteredBills = useMemo(() => {
-    return mockEWayBills.filter((b) => {
-      const q = searchQuery.toLowerCase();
-      const matchSearch =
-        !q ||
-        b.billNumber.toLowerCase().includes(q) ||
-        b.invoiceNumber.toLowerCase().includes(q) ||
-        b.partyName.toLowerCase().includes(q) ||
-        b.vehicleNumber.toLowerCase().includes(q);
-      const matchFilter = activeFilter === 'all' || b.status === activeFilter;
-      return matchSearch && matchFilter;
-    });
-  }, [searchQuery, activeFilter]);
-
-  const shouldHideFab =
-    showGenerateModal || showBillDetails || showInvoiceSelector || !!params?.invoiceId;
-
-  // ── Handlers ─────────────────────────────────────────
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 1200);
-  }, []);
-
-  const resetForm = () => {
-    setSelectedInvoice(null);
-    setTransporterName('');
-    setTransporterId('');
-    setVehicleNumber('');
-    setSelectedTransportMode('road');
-    setSelectedVehicleType('regular');
-    setDistance('');
-    setValidationErrors([]);
-    setCalculatedValidity(0);
-    setFormStep(0);
-  };
-
-  const openGenerate = () => {
-    resetForm();
-    setShowGenerateModal(true);
-  };
-
-  const handleViewBill = (bill: EWayBill) => {
-    setSelectedBill(bill);
-    setShowBillDetails(true);
-  };
-
-  const handleCancelBill = (bill: EWayBill) => {
-    if (!canBeCancelled(bill.createdAt)) {
-      Alert.alert(
-        'Cannot Cancel',
-        `E-Way Bills can only be cancelled within ${GST_RULES.CANCELLATION_HOURS} hours of generation.`
-      );
-      return;
-    }
-    Alert.alert('Cancel E-Way Bill', `Cancel ${bill.billNumber}?`, [
-      { text: 'No', style: 'cancel' },
-      {
-        text: 'Yes, Cancel',
-        style: 'destructive',
-        onPress: () => {
-          Alert.alert('Cancelled', 'E-Way Bill cancelled successfully.');
-          setShowBillDetails(false);
-        },
-      },
-    ]);
-  };
-
-  const handleVehicleNumberChange = (t: string) => {
-    setVehicleNumber(t.toUpperCase().replace(/[^A-Z0-9]/g, ''));
-  };
-
-  const canProceedStep = (): boolean => {
-    if (formStep === 0) return !!selectedInvoice && isInvoiceEligible(selectedInvoice.amount);
-    if (formStep === 1) {
-      const hasDistance = !!distance && parseFloat(distance) > 0;
-      const hasVehicle = selectedTransportMode !== 'road' || (!!vehicleNumber && vehicleNumber.length >= 6);
-      return hasDistance && hasVehicle;
-    }
-    return true;
-  };
-
-  const handleGenerateBill = () => {
-    const validation = validateEWayBillForm({
-      invoiceId: selectedInvoice?.id,
-      invoiceAmount: selectedInvoice?.amount,
-      transportMode: selectedTransportMode,
-      vehicleNumber,
-      transporterName,
-      transporterId,
-      distance,
-    });
-
-    if (!validation.isValid) {
-      setValidationErrors(validation.errors);
-      return;
-    }
-
-    setGenerating(true);
-    // Simulate API call
-    setTimeout(() => {
-      const startDate = new Date();
-      const expiryDate = calculateExpiryDate(startDate, parseFloat(distance));
-      const billNumber = generateEWayBillNumber();
-
-      setGenerating(false);
-      setShowGenerateModal(false);
-      resetForm();
-
-      Alert.alert(
-        '✅ E-Way Bill Generated',
-        `Bill: ${billNumber}\nValidity: ${calculatedValidity} day(s)\nExpires: ${expiryDate.toLocaleDateString('en-IN')}`,
-        [{ text: 'Great!' }]
-      );
-    }, 1500);
-  };
-
-  const handleTabPress = (key: string) => {
-    if (key === 'More') {
-      setShowMoreMenu(true);
-      return;
-    }
-    switch (key) {
-      case 'Dashboard':
-      case 'Sales':
-      case 'Stock':
-      case 'Reports':
-        navigation.navigate('Main');
-        break;
-      case 'Parties':
-        navigation.navigate('Parties');
-        break;
-      case 'Settings':
-        navigation.navigate('Settings');
-        break;
-      case 'PurchaseEntry':
-        navigation.navigate('PurchaseEntry', {});
-        break;
-    }
-  };
-
-  // ─── Render helpers ────────────────────────────────────
-
-  const renderStatsRow = () => (
-    <Animated.View style={[styles.statsRow, { opacity: headerOpacity }]}>
-      <StatCard
-        icon="checkmark-circle"
-        iconColor={colors.success}
-        bgColor={colors.success + '0D'}
-        value={String(counts.active)}
-        label="Active"
-      />
-      <StatCard
-        icon="time-outline"
-        iconColor={colors.error}
-        bgColor={colors.error + '0D'}
-        value={String(counts.expired)}
-        label="Expired"
-      />
-      <StatCard
-        icon="documents-outline"
-        iconColor={colors.primary}
-        bgColor={colors.primary + '0D'}
-        value={String(counts.all)}
-        label="Total"
-      />
-      <StatCard
-        icon="wallet-outline"
-        iconColor="#E67E22"
-        bgColor="#E67E2210"
-        value={`${(counts.totalValue / 100000).toFixed(1)}L`}
-        label="Value"
-      />
-    </Animated.View>
-  );
-
-  const renderFilters = () => {
-    const filters = [
-      { key: 'all', label: 'All', count: counts.all, color: colors.primary },
-      { key: 'active', label: 'Active', count: counts.active, color: colors.success },
-      { key: 'expired', label: 'Expired', count: counts.expired, color: colors.error },
-      { key: 'cancelled', label: 'Cancelled', count: counts.cancelled, color: colors.textTertiary },
-    ];
-    return (
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}
-      >
-        {filters.map((f) => (
-          <FilterChip
-            key={f.key}
-            label={f.label}
-            count={f.count}
-            active={activeFilter === f.key}
-            color={f.color}
-            onPress={() => setActiveFilter(f.key)}
-          />
-        ))}
-      </ScrollView>
-    );
-  };
-
-  const renderBillCard = ({ item, index }: { item: EWayBill; index: number }) => {
-    const meta = statusMeta(item.status);
-    const billExpired = isExpired(item.validTo);
-    const cancelable = canBeCancelled(item.createdAt) && item.status === 'active';
-
-    return (
-      <Animated.View
-        style={{
-          opacity: headerOpacity,
-          transform: [
-            {
-              translateY: headerOpacity.interpolate({
-                inputRange: [0, 1],
-                outputRange: [30, 0],
-              }),
-            },
-          ],
-        }}
-      >
+      {/* ═══ HEADER ═══ */}
+      <View style={[styles.header, { paddingTop: insets.top }]}>
         <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => handleViewBill(item)}
-          style={styles.billCard}
-        >
-          {/* Status strip */}
-          <View style={[styles.billStatusStrip, { backgroundColor: meta.color }]} />
-
-          <View style={styles.billCardInner}>
-            {/* Top row */}
-            <View style={styles.billTopRow}>
-              <View style={styles.billIconWrap}>
-                <MaterialCommunityIcons
-                  name="file-document-outline"
-                  size={20}
-                  color={colors.primary}
-                />
-              </View>
-              <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                <Text style={styles.billNumber} numberOfLines={1}>
-                  {item.billNumber}
-                </Text>
-                <Text style={styles.billInvoice}>
-                  {item.invoiceNumber} • {item.partyName}
-                </Text>
-              </View>
-              <View style={[styles.statusPill, { backgroundColor: meta.color + '18' }]}>
-                <View style={[styles.statusDot, { backgroundColor: meta.color }]} />
-                <Text style={[styles.statusPillText, { color: meta.color }]}>
-                  {meta.label}
-                </Text>
-              </View>
-            </View>
-
-            {/* Countdown for active bills */}
-            {item.status === 'active' && !billExpired && (
-              <View style={styles.countdownWrap}>
-                <CountdownTimer expiryDate={item.validTo} />
-              </View>
-            )}
-
-            {/* Info chips */}
-            <View style={styles.infoChipsRow}>
-              <View style={styles.infoChip}>
-                <Ionicons name="car-outline" size={13} color={colors.textSecondary} />
-                <Text style={styles.infoChipText}>{item.vehicleNumber}</Text>
-              </View>
-              <View style={styles.infoChip}>
-                <Ionicons name="navigate-outline" size={13} color={colors.textSecondary} />
-                <Text style={styles.infoChipText}>{item.distance} km</Text>
-              </View>
-              <View style={styles.infoChip}>
-                <Ionicons name="cash-outline" size={13} color={colors.textSecondary} />
-                <Text style={styles.infoChipText}>{formatCurrency(item.amount)}</Text>
-              </View>
-            </View>
-
-            {/* Footer */}
-            <View style={styles.billFooter}>
-              <View style={styles.billDateRow}>
-                <Ionicons name="calendar-outline" size={13} color={colors.textTertiary} />
-                <Text style={styles.billDateText}>
-                  {formatDate(item.validFrom)} → {formatDate(item.validTo)}
-                </Text>
-              </View>
-
-              {item.status === 'active' && (
-                <View style={styles.billActions}>
-                  <TouchableOpacity style={styles.billActionBtn} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                    <Feather name="printer" size={15} color={colors.primary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.billActionBtn} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                    <Feather name="share-2" size={15} color={colors.primary} />
-                  </TouchableOpacity>
-                  {cancelable && (
-                    <TouchableOpacity
-                      style={[styles.billActionBtn, { backgroundColor: colors.error + '12' }]}
-                      onPress={() => handleCancelBill(item)}
-                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    >
-                      <Feather name="x" size={15} color={colors.error} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )}
-            </View>
-
-            {/* Cancellation hint */}
-            {cancelable && (
-              <View style={styles.cancelHint}>
-                <Ionicons name="information-circle" size={13} color={colors.info} />
-                <Text style={styles.cancelHintText}>Cancellable within 24 hrs</Text>
-              </View>
-            )}
-          </View>
-        </TouchableOpacity>
-      </Animated.View>
-    );
-  };
-
-  const renderEmpty = () => (
-    <View style={styles.emptyState}>
-      <View style={styles.emptyIconWrap}>
-        <MaterialCommunityIcons name="file-document-remove-outline" size={56} color={colors.textTertiary} />
-      </View>
-      <Text style={styles.emptyTitle}>No E-Way Bills Found</Text>
-      <Text style={styles.emptyDesc}>
-        {searchQuery
-          ? 'Try adjusting your search or filter.'
-          : 'Tap the button below to generate your first E-Way Bill.'}
-      </Text>
-      {!searchQuery && (
-        <TouchableOpacity style={styles.emptyBtn} onPress={openGenerate}>
-          <Ionicons name="add" size={18} color="#fff" />
-          <Text style={styles.emptyBtnText}>Generate E-Way Bill</Text>
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-
-  // ─── Generate Modal (multi-step) ───────────────────────
-
-  const renderGenerateStep0 = () => (
-    <View>
-      <ValidationWarning
-        type="info"
-        message={`E-Way Bill is required for goods worth ≥ ₹${GST_RULES.MIN_INVOICE_VALUE.toLocaleString('en-IN')}`}
-      />
-
-      <FormField label="Select Invoice" required>
-        <TouchableOpacity
-          style={styles.selectBox}
-          onPress={() => setShowInvoiceSelector(true)}
+          onPress={() => navigation.goBack()}
+          style={styles.headerButton}
           activeOpacity={0.7}
         >
-          {selectedInvoice ? (
-            <View style={styles.selectBoxContent}>
-              <View style={[styles.invoiceIconSmall, { backgroundColor: colors.primary + '15' }]}>
-                <Ionicons name="document-text" size={18} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                <Text style={styles.selectBoxTitle}>{selectedInvoice.number}</Text>
-                <Text style={styles.selectBoxSub}>
-                  {selectedInvoice.party} • {formatCurrency(selectedInvoice.amount)}
-                </Text>
-              </View>
-              <Feather name="chevron-right" size={18} color={colors.textTertiary} />
-            </View>
-          ) : (
-            <View style={styles.selectBoxContent}>
-              <View style={[styles.invoiceIconSmall, { backgroundColor: colors.surfaceLight }]}>
-                <Ionicons name="document-text-outline" size={18} color={colors.textTertiary} />
-              </View>
-              <Text style={[styles.selectBoxTitle, { color: colors.textTertiary, flex: 1, marginLeft: spacing.sm }]}>
-                Choose an invoice
-              </Text>
-              <Feather name="chevron-right" size={18} color={colors.textTertiary} />
-            </View>
-          )}
+          <Ionicons name="arrow-back" size={24} color={COLORS.text} />
         </TouchableOpacity>
-      </FormField>
-
-      {selectedInvoice && !isInvoiceEligible(selectedInvoice.amount) && (
-        <ValidationWarning type="error" message={getEligibilityMessage(selectedInvoice.amount)} />
-      )}
-    </View>
-  );
-
-  const renderGenerateStep1 = () => (
-    <View>
-      <FormField label="Transport Mode" required>
-        <View style={styles.transportGrid}>
-          {transportModes.map((m) => {
-            const active = selectedTransportMode === m.key;
-            return (
-              <TouchableOpacity
-                key={m.key}
-                style={[styles.transportOption, active && styles.transportOptionActive]}
-                onPress={() => setSelectedTransportMode(m.key)}
-                activeOpacity={0.7}
-              >
-                {m.lib === 'mci' ? (
-                  <MaterialCommunityIcons
-                    name={m.icon as any}
-                    size={22}
-                    color={active ? colors.primary : colors.textTertiary}
-                  />
-                ) : (
-                  <Ionicons
-                    name={m.icon as any}
-                    size={22}
-                    color={active ? colors.primary : colors.textTertiary}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.transportOptionLabel,
-                    { color: active ? colors.primary : colors.textTertiary },
-                  ]}
-                >
-                  {m.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        <View style={styles.headerTitleContainer}>
+          <Text style={styles.headerTitle}>Generate E-Way Bill</Text>
+          <Text style={styles.headerSubtitle}>Complete all required fields</Text>
         </View>
-      </FormField>
-
-      {selectedTransportMode === 'road' && (
-        <>
-          <FormField label="Vehicle Number" required>
-            <View style={styles.inputRow}>
-              <Ionicons name="car-outline" size={18} color={colors.textTertiary} />
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. MH12AB1234"
-                placeholderTextColor={colors.textTertiary}
-                value={vehicleNumber}
-                onChangeText={handleVehicleNumberChange}
-                autoCapitalize="characters"
-                maxLength={15}
-              />
-              {vehicleNumber.length >= 6 && validateVehicleNumber(vehicleNumber) && (
-                <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-              )}
-            </View>
-          </FormField>
-
-          <FormField label="Vehicle Type">
-            <View style={styles.radioRow}>
-              {vehicleTypes.map((vt) => {
-                const active = selectedVehicleType === vt.key;
-                return (
-                  <TouchableOpacity
-                    key={vt.key}
-                    style={[styles.radioOption, active && styles.radioOptionActive]}
-                    onPress={() => setSelectedVehicleType(vt.key)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.radioCircle, active && styles.radioCircleActive]}>
-                      {active && <View style={styles.radioCircleInner} />}
-                    </View>
-                    <Text
-                      style={[
-                        styles.radioLabel,
-                        active && { color: colors.primary, fontWeight: '500' },
-                      ]}
-                    >
-                      {vt.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </FormField>
-        </>
-      )}
-
-      <FormField label="Transporter Name">
-        <View style={styles.inputRow}>
-          <Ionicons name="business-outline" size={18} color={colors.textTertiary} />
-          <TextInput
-            style={styles.input}
-            placeholder="Enter transporter name"
-            placeholderTextColor={colors.textTertiary}
-            value={transporterName}
-            onChangeText={setTransporterName}
-          />
-        </View>
-      </FormField>
-
-      <FormField label="Transporter GSTIN" hint="15-character alphanumeric">
-        <View style={styles.inputRow}>
-          <Ionicons name="key-outline" size={18} color={colors.textTertiary} />
-          <TextInput
-            style={styles.input}
-            placeholder="Enter 15-digit GSTIN"
-            placeholderTextColor={colors.textTertiary}
-            value={transporterId}
-            onChangeText={setTransporterId}
-            autoCapitalize="characters"
-            maxLength={15}
-          />
-        </View>
-      </FormField>
-
-      <FormField label="Distance (km)" required>
-        <View style={styles.inputRow}>
-          <Ionicons name="navigate-outline" size={18} color={colors.textTertiary} />
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. 350"
-            placeholderTextColor={colors.textTertiary}
-            value={distance}
-            onChangeText={setDistance}
-            keyboardType="numeric"
-          />
-          <Text style={styles.inputSuffix}>km</Text>
-        </View>
-      </FormField>
-
-      {calculatedValidity > 0 && (
-        <View style={styles.validityBanner}>
-          <Ionicons name="shield-checkmark" size={16} color={colors.success} />
-          <Text style={styles.validityBannerText}>
-            Auto-calculated validity: {calculatedValidity} day{calculatedValidity > 1 ? 's' : ''}
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-
-  const renderGenerateStep2 = () => (
-    <View>
-      <Text style={styles.reviewTitle}>Review & Confirm</Text>
-
-      <View style={styles.reviewCard}>
-        <Text style={styles.reviewSectionLabel}>Invoice</Text>
-        <View style={styles.reviewRow}>
-          <Text style={styles.reviewKey}>Number</Text>
-          <Text style={styles.reviewVal}>{selectedInvoice?.number}</Text>
-        </View>
-        <View style={styles.reviewRow}>
-          <Text style={styles.reviewKey}>Party</Text>
-          <Text style={styles.reviewVal}>{selectedInvoice?.party}</Text>
-        </View>
-        <View style={styles.reviewRow}>
-          <Text style={styles.reviewKey}>Amount</Text>
-          <Text style={[styles.reviewVal, { fontWeight: '700' }]}>
-            {selectedInvoice ? formatCurrency(selectedInvoice.amount) : ''}
-          </Text>
-        </View>
+        <View style={{ width: 40 }} />
       </View>
 
-      <View style={styles.reviewCard}>
-        <Text style={styles.reviewSectionLabel}>Transport</Text>
-        <View style={styles.reviewRow}>
-          <Text style={styles.reviewKey}>Mode</Text>
-          <Text style={styles.reviewVal}>
-            {transportModes.find((m) => m.key === selectedTransportMode)?.label}
-          </Text>
-        </View>
-        {selectedTransportMode === 'road' && (
-          <View style={styles.reviewRow}>
-            <Text style={styles.reviewKey}>Vehicle</Text>
-            <Text style={styles.reviewVal}>{vehicleNumber || '—'}</Text>
-          </View>
-        )}
-        {transporterName ? (
-          <View style={styles.reviewRow}>
-            <Text style={styles.reviewKey}>Transporter</Text>
-            <Text style={styles.reviewVal}>{transporterName}</Text>
-          </View>
-        ) : null}
-        <View style={styles.reviewRow}>
-          <Text style={styles.reviewKey}>Distance</Text>
-          <Text style={styles.reviewVal}>{distance} km</Text>
-        </View>
-        <View style={styles.reviewRow}>
-          <Text style={styles.reviewKey}>Validity</Text>
-          <Text style={[styles.reviewVal, { color: colors.success }]}>
-            {calculatedValidity} day{calculatedValidity > 1 ? 's' : ''}
-          </Text>
-        </View>
-      </View>
-
-      {validationErrors.length > 0 && (
-        <View style={{ marginTop: spacing.md }}>
-          {validationErrors.map((e, i) => (
-            <ValidationWarning key={i} type="error" message={e} />
-          ))}
-        </View>
-      )}
-    </View>
-  );
-
-  const renderGenerateModal = () => (
-    <Modal visible={showGenerateModal} animationType="slide" transparent>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalSheet}>
-              {/* Drag handle */}
-              <View style={styles.dragHandle} />
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* ✅ AUTO-FILL FROM INVOICE BUTTON */}
+          <TouchableOpacity
+            style={styles.quickActionCard}
+            onPress={() => setShowInvoiceModal(true)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.quickActionIcon}>
+              <Ionicons name="document-text" size={24} color={COLORS.primary} />
+            </View>
+            <View style={styles.quickActionContent}>
+              <Text style={styles.quickActionTitle}>
+                {selectedInvoice ? 'Invoice Selected' : 'Select from Invoice'}
+              </Text>
+              <Text style={styles.quickActionDesc}>
+                {selectedInvoice
+                  ? `${selectedInvoice.number} - ${selectedInvoice.customerName}`
+                  : 'Auto-fill all details from existing invoice'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={COLORS.textTertiary} />
+          </TouchableOpacity>
 
-              {/* Header */}
-              <View style={styles.modalSheetHeader}>
-                <TouchableOpacity
-                  onPress={() => {
-                    setShowGenerateModal(false);
-                    resetForm();
-                  }}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="close" size={22} color={colors.textSecondary} />
-                </TouchableOpacity>
-                <Text style={styles.modalSheetTitle}>Generate E-Way Bill</Text>
-                <View style={{ width: 22 }} />
+          {/* SECTION 1: INVOICE DETAILS */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={[styles.cardIcon, { backgroundColor: COLORS.primaryLight }]}>
+                <Ionicons name="document-text" size={22} color={COLORS.primary} />
+              </View>
+              <View style={styles.cardTitleContainer}>
+                <Text style={styles.cardTitle}>Invoice Details</Text>
+                <Text style={styles.cardSubtitle}>Enter invoice information</Text>
+              </View>
+            </View>
+
+            <View style={styles.cardContent}>
+              <View style={styles.row}>
+                <View style={styles.column}>
+                  <Text style={styles.label}>
+                    Invoice No <Text style={styles.required}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, errors.invoiceNo && styles.inputError]}
+                    placeholder="INV-2024-001"
+                    placeholderTextColor={COLORS.textTertiary}
+                    value={formData.invoiceNo}
+                    onChangeText={(text) => updateField('invoiceNo', text)}
+                    autoCapitalize="characters"
+                  />
+                  {errors.invoiceNo && (
+                    <Text style={styles.errorText}>{errors.invoiceNo}</Text>
+                  )}
+                </View>
+
+                <View style={styles.column}>
+                  <Text style={styles.label}>
+                    Invoice Date <Text style={styles.required}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, errors.invoiceDate && styles.inputError]}
+                    placeholder="DD/MM/YYYY"
+                    placeholderTextColor={COLORS.textTertiary}
+                    value={formData.invoiceDate}
+                    onChangeText={(text) => updateField('invoiceDate', text)}
+                  />
+                  {errors.invoiceDate && (
+                    <Text style={styles.errorText}>{errors.invoiceDate}</Text>
+                  )}
+                </View>
               </View>
 
-              {/* Step Indicator */}
-              <StepIndicator current={formStep} total={3} />
-
-              <Text style={styles.stepLabel}>
-                {formStep === 0 ? 'Invoice Details' : formStep === 1 ? 'Transport Info' : 'Review'}
-              </Text>
-
-              {/* Content */}
-              <ScrollView
-                style={styles.modalBody}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-              >
-                {formStep === 0 && renderGenerateStep0()}
-                {formStep === 1 && renderGenerateStep1()}
-                {formStep === 2 && renderGenerateStep2()}
-                <View style={{ height: 40 }} />
-              </ScrollView>
-
-              {/* Footer */}
-              <View style={styles.modalSheetFooter}>
-                {formStep > 0 && (
-                  <TouchableOpacity
-                    style={styles.backBtn}
-                    onPress={() => {
-                      setValidationErrors([]);
-                      setFormStep(formStep - 1);
-                    }}
-                  >
-                    <Ionicons name="arrow-back" size={18} color={colors.primary} />
-                    <Text style={styles.backBtnText}>Back</Text>
-                  </TouchableOpacity>
+              <View style={styles.field}>
+                <Text style={styles.label}>
+                  Customer Name <Text style={styles.required}>*</Text>
+                </Text>
+                <TextInput
+                  style={[styles.input, errors.customerName && styles.inputError]}
+                  placeholder="Enter customer name"
+                  placeholderTextColor={COLORS.textTertiary}
+                  value={formData.customerName}
+                  onChangeText={(text) => updateField('customerName', text)}
+                />
+                {errors.customerName && (
+                  <Text style={styles.errorText}>{errors.customerName}</Text>
                 )}
-                <View style={{ flex: 1 }} />
-                {formStep < 2 ? (
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>
+                  Total Invoice Value <Text style={styles.required}>*</Text>
+                </Text>
+                <View
+                  style={[
+                    styles.amountInput,
+                    errors.totalInvoiceValue && styles.inputError,
+                  ]}
+                >
+                  <View style={styles.currencyBadge}>
+                    <Text style={styles.currencySymbol}>₹</Text>
+                  </View>
+                  <TextInput
+                    style={styles.amountField}
+                    placeholder="50,000.00"
+                    placeholderTextColor={COLORS.textTertiary}
+                    value={formData.totalInvoiceValue}
+                    onChangeText={(text) => updateField('totalInvoiceValue', text)}
+                    keyboardType="numeric"
+                  />
+                </View>
+                {errors.totalInvoiceValue && (
+                  <Text style={styles.errorText}>{errors.totalInvoiceValue}</Text>
+                )}
+                <Text style={styles.hint}>Minimum amount: ₹50,000</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* SECTION 2: ADDRESS DETAILS */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={[styles.cardIcon, { backgroundColor: COLORS.successLight }]}>
+                <Ionicons name="location" size={22} color={COLORS.success} />
+              </View>
+              <View style={styles.cardTitleContainer}>
+                <Text style={styles.cardTitle}>Address Details</Text>
+                <Text style={styles.cardSubtitle}>From & To addresses</Text>
+              </View>
+            </View>
+
+            <View style={styles.cardContent}>
+              {/* FROM (Seller) - Auto-filled */}
+              <View style={styles.addressSection}>
+                <View style={styles.addressHeader}>
+                  <View style={styles.addressBadge}>
+                    <Ionicons name="business" size={14} color={COLORS.success} />
+                    <Text style={styles.addressBadgeText}>FROM (Seller)</Text>
+                  </View>
+                  <View style={styles.autoFilledBadge}>
+                    <Ionicons name="checkmark-circle" size={12} color={COLORS.success} />
+                    <Text style={styles.autoFilledText}>Auto-filled</Text>
+                  </View>
+                </View>
+
+                <View style={styles.readOnlySection}>
+                  <View style={styles.field}>
+                    <Text style={styles.label}>GSTIN</Text>
+                    <View style={styles.readOnlyInput}>
+                      <Ionicons name="shield-checkmark" size={16} color={COLORS.textTertiary} />
+                      <Text style={styles.readOnlyText}>{formData.fromGstin}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.field}>
+                    <Text style={styles.label}>Business Name</Text>
+                    <View style={styles.readOnlyInput}>
+                      <Ionicons name="business" size={16} color={COLORS.textTertiary} />
+                      <Text style={styles.readOnlyText}>{formData.fromBusinessName}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.row}>
+                    <View style={styles.column}>
+                      <Text style={styles.label}>State</Text>
+                      <View style={styles.readOnlyInput}>
+                        <Ionicons name="location" size={16} color={COLORS.textTertiary} />
+                        <Text style={styles.readOnlyText}>{formData.fromState}</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.column}>
+                      <Text style={styles.label}>Pincode</Text>
+                      <View style={styles.readOnlyInput}>
+                        <Ionicons name="pin" size={16} color={COLORS.textTertiary} />
+                        <Text style={styles.readOnlyText}>{formData.fromPincode}</Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              </View>
+
+              {/* Arrow Divider */}
+              <View style={styles.arrowDivider}>
+                <View style={styles.arrowLine} />
+                <View style={styles.arrowCircle}>
+                  <Ionicons name="arrow-down" size={20} color={COLORS.primary} />
+                </View>
+                <View style={styles.arrowLine} />
+              </View>
+
+              {/* TO (Buyer) */}
+              <View style={styles.addressSection}>
+                <View style={styles.addressHeader}>
+                  <View style={[styles.addressBadge, { backgroundColor: COLORS.primaryLight }]}>
+                    <Ionicons name="location" size={14} color={COLORS.primary} />
+                    <Text style={[styles.addressBadgeText, { color: COLORS.primary }]}>
+                      TO (Buyer)
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={styles.label}>
+                    GSTIN <Text style={styles.required}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, errors.toGstin && styles.inputError]}
+                    placeholder="29ABCDE1234F1Z5"
+                    placeholderTextColor={COLORS.textTertiary}
+                    value={formData.toGstin}
+                    onChangeText={(text) => updateField('toGstin', text.toUpperCase())}
+                    autoCapitalize="characters"
+                    maxLength={15}
+                  />
+                  {errors.toGstin && (
+                    <Text style={styles.errorText}>{errors.toGstin}</Text>
+                  )}
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={styles.label}>
+                    Party Name <Text style={styles.required}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, errors.toPartyName && styles.inputError]}
+                    placeholder="Enter buyer name"
+                    placeholderTextColor={COLORS.textTertiary}
+                    value={formData.toPartyName}
+                    onChangeText={(text) => updateField('toPartyName', text)}
+                  />
+                  {errors.toPartyName && (
+                    <Text style={styles.errorText}>{errors.toPartyName}</Text>
+                  )}
+                </View>
+
+                <View style={styles.row}>
+                  <View style={styles.column}>
+                    <Text style={styles.label}>
+                      State <Text style={styles.required}>*</Text>
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.selectInput, errors.toState && styles.inputError]}
+                      onPress={() => setShowStateModal(true)}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={formData.toState ? styles.selectText : styles.selectPlaceholder}
+                      >
+                        {formData.toState || 'Select state'}
+                      </Text>
+                      <Ionicons name="chevron-down" size={20} color={COLORS.textTertiary} />
+                    </TouchableOpacity>
+                    {errors.toState && (
+                      <Text style={styles.errorText}>{errors.toState}</Text>
+                    )}
+                  </View>
+
+                  <View style={styles.column}>
+                    <Text style={styles.label}>Pincode</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Enter pincode"
+                      placeholderTextColor={COLORS.textTertiary}
+                      value={formData.toPincode}
+                      onChangeText={(text) => updateField('toPincode', text)}
+                      keyboardType="numeric"
+                      maxLength={6}
+                    />
+                  </View>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          {/* ✅ SAVED TRANSPORTER BUTTON */}
+          <TouchableOpacity
+            style={styles.quickActionCard}
+            onPress={() => setShowTransporterModal(true)}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.quickActionIcon, { backgroundColor: COLORS.warningLight }]}>
+              <Ionicons name="bus" size={24} color={COLORS.warning} />
+            </View>
+            <View style={styles.quickActionContent}>
+              <Text style={styles.quickActionTitle}>
+                {formData.transporterName ? 'Transporter Selected' : 'Choose Saved Transporter'}
+              </Text>
+              <Text style={styles.quickActionDesc}>
+                {formData.transporterName || 'Select from your saved transporters list'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={COLORS.textTertiary} />
+          </TouchableOpacity>
+
+          {/* SECTION 3: TRANSPORTATION DETAILS */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={[styles.cardIcon, { backgroundColor: '#FEF3C7' }]}>
+                <Ionicons name="bus" size={22} color="#F59E0B" />
+              </View>
+              <View style={styles.cardTitleContainer}>
+                <Text style={styles.cardTitle}>Transportation Details</Text>
+                <Text style={styles.cardSubtitle}>Optional information</Text>
+              </View>
+            </View>
+
+            <View style={styles.cardContent}>
+              <View style={styles.field}>
+                <Text style={styles.label}>Transporter ID (GSTIN)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Enter transporter GSTIN (Optional)"
+                  placeholderTextColor={COLORS.textTertiary}
+                  value={formData.transporterId}
+                  onChangeText={(text) => updateField('transporterId', text.toUpperCase())}
+                  autoCapitalize="characters"
+                  maxLength={15}
+                />
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.label}>Transporter Name</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Enter transporter name (Optional)"
+                  placeholderTextColor={COLORS.textTertiary}
+                  value={formData.transporterName}
+                  onChangeText={(text) => updateField('transporterName', text)}
+                />
+              </View>
+
+              <View style={styles.row}>
+                <View style={styles.column}>
+                  <Text style={styles.label}>Document No</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="LR/Bilty No"
+                    placeholderTextColor={COLORS.textTertiary}
+                    value={formData.documentNo}
+                    onChangeText={(text) => updateField('documentNo', text)}
+                  />
+                </View>
+
+                <View style={styles.column}>
+                  <Text style={styles.label}>Document Date</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="DD/MM/YYYY"
+                    placeholderTextColor={COLORS.textTertiary}
+                    value={formData.documentDate}
+                    onChangeText={(text) => updateField('documentDate', text)}
+                  />
+                </View>
+              </View>
+            </View>
+          </View>
+
+          {/* SECTION 4: VEHICLE DETAILS */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={[styles.cardIcon, { backgroundColor: '#DBEAFE' }]}>
+                <Ionicons name="car" size={22} color="#3B82F6" />
+              </View>
+              <View style={styles.cardTitleContainer}>
+                <Text style={styles.cardTitle}>Vehicle Details</Text>
+                <Text style={styles.cardSubtitle}>Transport & vehicle info</Text>
+              </View>
+            </View>
+
+            <View style={styles.cardContent}>
+              <View style={styles.field}>
+                <Text style={styles.label}>
+                  Mode of Transport <Text style={styles.required}>*</Text>
+                </Text>
+                <View style={styles.modeGrid}>
+                  {TRANSPORT_MODES.map((mode) => (
+                    <TouchableOpacity
+                      key={mode}
+                      style={[
+                        styles.modeButton,
+                        formData.transportMode === mode && styles.modeButtonActive,
+                      ]}
+                      onPress={() => updateField('transportMode', mode)}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons
+                        name={
+                          mode === 'Road' ? 'car' :
+                          mode === 'Rail' ? 'train' :
+                          mode === 'Air' ? 'airplane' : 'boat'
+                        }
+                        size={20}
+                        color={formData.transportMode === mode ? '#FFF' : COLORS.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.modeText,
+                          formData.transportMode === mode && styles.modeTextActive,
+                        ]}
+                      >
+                        {mode}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* ✅ Auto-calculate Distance */}
+              <View style={styles.field}>
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>
+                    Distance (KM) <Text style={styles.required}>*</Text>
+                  </Text>
                   <TouchableOpacity
-                    style={[styles.nextBtn, !canProceedStep() && styles.nextBtnDisabled]}
-                    onPress={() => canProceedStep() && setFormStep(formStep + 1)}
-                    disabled={!canProceedStep()}
-                    activeOpacity={0.8}
+                    style={styles.autoCalcButton}
+                    onPress={handleAutoCalculateDistance}
+                    disabled={calculatingDistance}
+                    activeOpacity={0.7}
                   >
-                    <Text style={styles.nextBtnText}>Next</Text>
-                    <Ionicons name="arrow-forward" size={18} color="#fff" />
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity
-                    style={[styles.generateBtn, generating && { opacity: 0.7 }]}
-                    onPress={handleGenerateBill}
-                    disabled={generating}
-                    activeOpacity={0.8}
-                  >
-                    {generating ? (
-                      <ActivityIndicator size="small" color="#fff" />
+                    {calculatingDistance ? (
+                      <ActivityIndicator size="small" color={COLORS.primary} />
                     ) : (
                       <>
-                        <Ionicons name="document-text-outline" size={18} color="#fff" />
-                        <Text style={styles.generateBtnText}>Generate</Text>
+                        <Ionicons name="navigate" size={14} color={COLORS.primary} />
+                        <Text style={styles.autoCalcText}>Auto Calculate</Text>
                       </>
                     )}
                   </TouchableOpacity>
+                </View>
+                <View style={[styles.input, errors.approxDistance && styles.inputError, { flexDirection: 'row', alignItems: 'center' }]}>
+                  <Ionicons name="navigate" size={16} color={COLORS.textTertiary} style={{ marginRight: 8 }} />
+                  <TextInput
+                    style={{ flex: 1, fontSize: 15, color: COLORS.text, padding: 0 }}
+                    placeholder="450"
+                    placeholderTextColor={COLORS.textTertiary}
+                    value={formData.approxDistance}
+                    onChangeText={(text) => updateField('approxDistance', text)}
+                    keyboardType="numeric"
+                  />
+                </View>
+                {errors.approxDistance && (
+                  <Text style={styles.errorText}>{errors.approxDistance}</Text>
                 )}
               </View>
+
+              {/* ✅ Vehicle Number with Format Validation */}
+              <View style={styles.field}>
+                <Text style={styles.label}>
+                  Vehicle Number <Text style={styles.required}>*</Text>
+                </Text>
+                <TextInput
+                  style={[styles.input, errors.vehicleNumber && styles.inputError]}
+                  placeholder="MH-12-AB-1234"
+                  placeholderTextColor={COLORS.textTertiary}
+                  value={formData.vehicleNumber}
+                  onChangeText={handleVehicleNumberChange}
+                  autoCapitalize="characters"
+                  maxLength={14}
+                />
+                {errors.vehicleNumber && (
+                  <Text style={styles.errorText}>{errors.vehicleNumber}</Text>
+                )}
+                <View style={styles.infoBox}>
+                  <Ionicons name="information-circle" size={16} color={COLORS.primary} />
+                  <Text style={styles.infoText}>
+                    Format: XX-00-XX-0000 (e.g., MH-12-AB-1234)
+                  </Text>
+                </View>
+              </View>
             </View>
           </View>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
-    </Modal>
-  );
 
-  // ─── Invoice Selector Modal ────────────────────────────
+          <View style={{ height: 120 }} />
+        </ScrollView>
 
-  const renderInvoiceSelector = () => (
-    <Modal visible={showInvoiceSelector} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={[styles.modalSheet, { maxHeight: '70%' }]}>
-          <View style={styles.dragHandle} />
-          <View style={styles.modalSheetHeader}>
-            <TouchableOpacity onPress={() => setShowInvoiceSelector(false)}>
-              <Ionicons name="close" size={22} color={colors.textSecondary} />
+        {/* ═══ FOOTER BUTTON ═══ */}
+        <View style={[styles.footer, { paddingBottom: insets.bottom || 20 }]}>
+          <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
+            <TouchableOpacity
+              style={styles.prepareButton}
+              onPress={handlePrepare}
+              activeOpacity={0.9}
+            >
+              <View style={styles.buttonIconCircle}>
+                <Ionicons name="document-text" size={20} color={COLORS.primary} />
+              </View>
+              <Text style={styles.prepareButtonText}>Prepare E-Way Bill</Text>
+              <Ionicons name="arrow-forward" size={20} color="#FFF" />
             </TouchableOpacity>
-            <Text style={styles.modalSheetTitle}>Select Invoice</Text>
-            <View style={{ width: 22 }} />
-          </View>
+          </Animated.View>
+        </View>
+      </KeyboardAvoidingView>
 
-          <FlatList
-            data={mockInvoices}
-            keyExtractor={(i) => i.id}
-            contentContainerStyle={{ paddingHorizontal: spacing.base, paddingBottom: 20 }}
-            renderItem={({ item }) => {
-              const eligible = isInvoiceEligible(item.amount);
-              const selected = selectedInvoice?.id === item.id;
-              return (
+      {/* ═══════════════════════════════════════════════ */}
+      {/* ✅ INVOICE SELECTION MODAL */}
+      {/* ═══════════════════════════════════════════════ */}
+      <Modal
+        visible={showInvoiceModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowInvoiceModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Invoice</Text>
+              <TouchableOpacity
+                onPress={() => setShowInvoiceModal(false)}
+                style={styles.modalCloseButton}
+              >
+                <Ionicons name="close" size={24} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            
+            <FlatList
+              data={MOCK_INVOICES}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
                 <TouchableOpacity
-                  style={[
-                    styles.invoiceListItem,
-                    selected && styles.invoiceListItemSelected,
-                    !eligible && { opacity: 0.45 },
-                  ]}
-                  onPress={() => {
-                    if (eligible) {
-                      setSelectedInvoice(item);
-                      setShowInvoiceSelector(false);
-                    }
-                  }}
-                  disabled={!eligible}
+                  style={styles.invoiceItem}
+                  onPress={() => handleSelectInvoice(item)}
                   activeOpacity={0.7}
                 >
-                  <View style={[styles.invoiceIconSmall, { backgroundColor: eligible ? colors.primary + '15' : colors.surfaceLight }]}>
-                    <Ionicons
-                      name="document-text"
-                      size={18}
-                      color={eligible ? colors.primary : colors.textTertiary}
-                    />
-                  </View>
-                  <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                    <Text style={styles.invoiceListTitle}>{item.number}</Text>
-                    <Text style={styles.invoiceListSub}>
-                      {item.party} • {formatCurrency(item.amount)}
-                    </Text>
-                    {!eligible && (
-                      <Text style={styles.invoiceIneligible}>
-                        {getEligibilityMessage(item.amount)}
+                  <View style={styles.invoiceItemHeader}>
+                    <View style={styles.invoiceItemLeft}>
+                      <Text style={styles.invoiceItemNumber}>{item.number}</Text>
+                      <Text style={styles.invoiceItemCustomer}>{item.customerName}</Text>
+                    </View>
+                    <View style={styles.invoiceItemRight}>
+                      <Text style={styles.invoiceItemAmount}>
+                        {formatCurrency(item.totalAmount)}
                       </Text>
-                    )}
+                      <Text style={styles.invoiceItemDate}>{formatDate(item.date)}</Text>
+                    </View>
                   </View>
-                  {selected && eligible && (
-                    <Ionicons name="checkmark-circle" size={22} color={colors.success} />
-                  )}
+                  <View style={styles.invoiceItemFooter}>
+                    <View style={styles.invoiceItemBadge}>
+                      <Ionicons name="shield-checkmark" size={12} color={COLORS.primary} />
+                      <Text style={styles.invoiceItemBadgeText}>{item.buyerGstin}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={COLORS.primary} />
+                  </View>
                 </TouchableOpacity>
-              );
-            }}
-          />
-        </View>
-      </View>
-    </Modal>
-  );
-
-  // ─── Bill Details Modal ────────────────────────────────
-
-  const renderBillDetails = () => {
-    if (!selectedBill) return null;
-    const meta = statusMeta(selectedBill.status);
-    const cancelable = canBeCancelled(selectedBill.createdAt) && selectedBill.status === 'active';
-
-    return (
-      <Modal visible={showBillDetails} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.dragHandle} />
-            <View style={styles.modalSheetHeader}>
-              <TouchableOpacity onPress={() => setShowBillDetails(false)}>
-                <Ionicons name="close" size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-              <Text style={styles.modalSheetTitle}>Bill Details</Text>
-              <View style={{ width: 22 }} />
-            </View>
-
-            <ScrollView
-              style={styles.modalBody}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 30 }}
-            >
-              {/* Status banner */}
-              <View style={[styles.detailStatusBanner, { backgroundColor: meta.color + '12' }]}>
-                <Ionicons name={meta.icon as any} size={22} color={meta.color} />
-                <Text style={[styles.detailStatusText, { color: meta.color }]}>
-                  {meta.label}
-                </Text>
-              </View>
-
-              {/* Bill number */}
-              <View style={styles.detailFieldWrap}>
-                <Text style={styles.detailFieldLabel}>E-Way Bill Number</Text>
-                <View style={styles.copyField}>
-                  <Text style={styles.copyFieldText}>{selectedBill.billNumber}</Text>
-                  <TouchableOpacity hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Feather name="copy" size={16} color={colors.primary} />
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Invoice card */}
-              <View style={styles.detailFieldWrap}>
-                <Text style={styles.detailFieldLabel}>Invoice</Text>
-                <View style={styles.detailCard}>
-                  <DetailRow label="Number" value={selectedBill.invoiceNumber} />
-                  <DetailRow label="Party" value={selectedBill.partyName} />
-                  <DetailRow label="Value" value={formatCurrency(selectedBill.amount)} bold />
-                </View>
-              </View>
-
-              {/* Transport card */}
-              <View style={styles.detailFieldWrap}>
-                <Text style={styles.detailFieldLabel}>Transport</Text>
-                <View style={styles.detailCard}>
-                  <DetailRow label="Transporter" value={selectedBill.transporterName} />
-                  <DetailRow label="Vehicle" value={selectedBill.vehicleNumber} />
-                  <DetailRow label="Distance" value={`${selectedBill.distance} km`} />
-                </View>
-              </View>
-
-              {/* Validity */}
-              <View style={styles.detailFieldWrap}>
-                <Text style={styles.detailFieldLabel}>Validity</Text>
-                <View style={styles.validityTimeline}>
-                  <View style={styles.validityPoint}>
-                    <View style={[styles.validityDot, { backgroundColor: colors.success }]} />
-                    <Text style={styles.validityPointText}>{formatDate(selectedBill.validFrom)}</Text>
-                  </View>
-                  <View style={styles.validityLineH} />
-                  <View style={styles.validityPoint}>
-                    <View style={[styles.validityDot, { backgroundColor: colors.error }]} />
-                    <Text style={styles.validityPointText}>{formatDate(selectedBill.validTo)}</Text>
-                  </View>
-                </View>
-              </View>
-            </ScrollView>
-
-            {/* Actions */}
-            <View style={styles.detailActionsRow}>
-              <DetailActionButton icon="printer" label="Print" onPress={() => {}} />
-              <DetailActionButton icon="share-2" label="Share" onPress={() => {}} />
-              <DetailActionButton icon="download" label="PDF" onPress={() => {}} />
-              {cancelable && (
-                <DetailActionButton
-                  icon="x-circle"
-                  label="Cancel"
-                  color={colors.error}
-                  onPress={() => handleCancelBill(selectedBill)}
-                />
               )}
-            </View>
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ padding: 20 }}
+            />
           </View>
         </View>
       </Modal>
-    );
-  };
 
-  // ─── More Menu ─────────────────────────────────────────
-
-  const renderMoreMenu = () => (
-    <Modal visible={showMoreMenu} transparent animationType="fade">
-      <TouchableOpacity
-        style={styles.modalOverlay}
-        activeOpacity={1}
-        onPress={() => setShowMoreMenu(false)}
+      {/* ═══════════════════════════════════════════════ */}
+      {/* ✅ TRANSPORTER SELECTION MODAL */}
+      {/* ═══════════════════════════════════════════════ */}
+      <Modal
+        visible={showTransporterModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowTransporterModal(false)}
       >
-        <View style={styles.moreMenuSheet}>
-          {[
-            { icon: 'people-outline', label: 'Parties', nav: 'Parties' },
-            { icon: 'document-text-outline', label: 'E-Way Bills', nav: null, active: true },
-            { icon: 'settings-outline', label: 'Settings', nav: 'Settings' },
-            { icon: 'cart-outline', label: 'Purchase', nav: 'PurchaseEntry' },
-          ].map((item, i) => (
-            <TouchableOpacity
-              key={i}
-              style={[styles.moreMenuItem, item.active && styles.moreMenuItemActive]}
-              onPress={() => {
-                setShowMoreMenu(false);
-                if (item.nav) {
-                  if (item.nav === 'PurchaseEntry') {
-                    navigation.navigate('PurchaseEntry', {});
-                  } else {
-                    navigation.navigate(item.nav as any);
-                  }
-                }
-              }}
-            >
-              <Ionicons
-                name={item.icon as any}
-                size={22}
-                color={item.active ? colors.primary : colors.textPrimary}
-              />
-              <Text
-                style={[
-                  styles.moreMenuLabel,
-                  item.active && { color: colors.primary, fontWeight: '600' },
-                ]}
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Saved Transporters</Text>
+              <TouchableOpacity
+                onPress={() => setShowTransporterModal(false)}
+                style={styles.modalCloseButton}
               >
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </TouchableOpacity>
-    </Modal>
-  );
-
-  // ─── Main Render ───────────────────────────────────────
-
-  return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.cardBackground} />
-
-      <View style={styles.container}>
-        <Header showBackButton onBackPress={() => navigation.goBack()} />
-
-        <FlatList
-          data={filteredBills}
-          renderItem={renderBillCard}
-          keyExtractor={(item) => item.id}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              colors={[colors.primary]}
-              tintColor={colors.primary}
-            />
-          }
-          ListHeaderComponent={
-            <>
-              {/* Title */}
-              <View style={styles.titleSection}>
-                <View>
-                  <Text style={styles.pageTitle}>E-Way Bills</Text>
-                  <Text style={styles.pageSubtitle}>Generate & manage your E-Way Bills</Text>
-                </View>
-                <TouchableOpacity style={styles.generateHeaderBtn} onPress={openGenerate} activeOpacity={0.8}>
-                  <Ionicons name="add" size={18} color="#fff" />
-                  <Text style={styles.generateHeaderBtnText}>Generate</Text>
+                <Ionicons name="close" size={24} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            
+            <FlatList
+              data={MOCK_TRANSPORTERS}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.transporterItem}
+                  onPress={() => handleSelectTransporter(item)}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.transporterItemIcon}>
+                    <Ionicons name="bus" size={24} color={COLORS.warning} />
+                  </View>
+                  <View style={styles.transporterItemContent}>
+                    <Text style={styles.transporterItemName}>{item.name}</Text>
+                    <Text style={styles.transporterItemGstin}>{item.gstin}</Text>
+                    {item.phone && (
+                      <Text style={styles.transporterItemPhone}>{item.phone}</Text>
+                    )}
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={COLORS.textTertiary} />
                 </TouchableOpacity>
-              </View>
+              )}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ padding: 20 }}
+            />
+          </View>
+        </View>
+      </Modal>
 
-              {renderStatsRow()}
-
-              <FloatingSearchBar
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                onClear={() => setSearchQuery('')}
-              />
-
-              {renderFilters()}
-
-              <SectionHeader
-                title={
-                  activeFilter === 'all'
-                    ? 'All Bills'
-                    : `${activeFilter.charAt(0).toUpperCase() + activeFilter.slice(1)} Bills`
-                }
-                right={`${filteredBills.length} bill${filteredBills.length !== 1 ? 's' : ''}`}
-              />
-            </>
-          }
-          ListEmptyComponent={renderEmpty}
-          ListFooterComponent={<View style={{ height: 120 }} />}
-        />
-
-        <BottomNavigation
-          activeTab={activeTab}
-          onTabPress={handleTabPress}
-          onFabPress={shouldHideFab ? undefined : openGenerate}
-          hideFab={shouldHideFab}
-        />
-
-        {renderGenerateModal()}
-        {renderInvoiceSelector()}
-        {renderBillDetails()}
-        {renderMoreMenu()}
-      </View>
-    </SafeAreaView>
+      {/* ═══════════════════════════════════════════════ */}
+      {/* STATE SELECTION MODAL */}
+      {/* ═══════════════════════════════════════════════ */}
+      <Modal
+        visible={showStateModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowStateModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select State</Text>
+              <TouchableOpacity
+                onPress={() => setShowStateModal(false)}
+                style={styles.modalCloseButton}
+              >
+                <Ionicons name="close" size={24} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            
+            <FlatList
+              data={STATES}
+              keyExtractor={(item) => item}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.stateOption}
+                  onPress={() => {
+                    updateField('toState', item);
+                    setShowStateModal(false);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.stateOptionText}>{item}</Text>
+                  {formData.toState === item && (
+                    <Ionicons name="checkmark-circle" size={22} color={COLORS.success} />
+                  )}
+                </TouchableOpacity>
+              )}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ padding: 20 }}
+            />
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
-// ─── Small detail helpers ────────────────────────────────
-
-const DetailRow: React.FC<{ label: string; value: string; bold?: boolean }> = ({
-  label,
-  value,
-  bold,
-}) => (
-  <View style={styles.detailRowInline}>
-    <Text style={styles.detailRowLabel}>{label}</Text>
-    <Text style={[styles.detailRowValue, bold && { fontWeight: '700' }]}>{value}</Text>
-  </View>
-);
-
-const DetailActionButton: React.FC<{
-  icon: string;
-  label: string;
-  color?: string;
-  onPress: () => void;
-}> = ({ icon, label, color = colors.primary, onPress }) => (
-  <TouchableOpacity style={styles.detailActionBtn} onPress={onPress} activeOpacity={0.7}>
-    <View style={[styles.detailActionCircle, { backgroundColor: color + '12' }]}>
-      <Feather name={icon as any} size={18} color={color} />
-    </View>
-    <Text style={[styles.detailActionLabel, { color }]}>{label}</Text>
-  </TouchableOpacity>
-);
-
-// ─── Styles ──────────────────────────────────────────────
-
+// ═══════════════════════════════════════════════════════════
+// STYLES
+// ═══════════════════════════════════════════════════════════
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.cardBackground,
-  },
   container: {
     flex: 1,
-    backgroundColor: colors.background,
-  },
-  listContent: {
-    paddingHorizontal: spacing.base,
+    backgroundColor: COLORS.background,
   },
 
-  // Title
-  titleSection: {
+  // ═══ HEADER ═══
+  header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    backgroundColor: COLORS.card,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderLight,
   },
-  pageTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: -0.5,
+
+  headerButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  pageSubtitle: {
-    fontSize: 14,
-    color: colors.textSecondary,
+
+  headerTitleContainer: {
+    flex: 1,
+    marginLeft: 12,
+  },
+
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+
+  headerSubtitle: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
     marginTop: 2,
   },
-  generateHeaderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    gap: 4,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  generateHeaderBtnText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
 
-  // Stats
-  statsRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginBottom: spacing.lg,
-  },
-  statCard: {
+  // ═══ SCROLL VIEW ═══
+  scrollView: {
     flex: 1,
-    borderRadius: 14,
-    padding: spacing.sm,
-    alignItems: 'center',
-  },
-  statIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  statValue: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  statLabel: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginTop: 1,
   },
 
-  // Search
-  searchContainer: {
+  scrollContent: {
+    padding: 16,
+  },
+
+  // ═══ QUICK ACTION CARD ═══
+  quickActionCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.cardBackground,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: Platform.OS === 'ios' ? 12 : 8,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  searchInput: {
-    flex: 1,
-    marginLeft: 10,
-    fontSize: 15,
-    color: colors.textPrimary,
-  },
-
-  // Filter chips
-  filterRow: {
-    paddingBottom: spacing.md,
-    gap: 8,
-  },
-  filterChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    backgroundColor: colors.cardBackground,
-  },
-  filterChipLabel: {
-    fontSize: 13,
-    marginRight: 6,
-  },
-  filterChipBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 5,
-  },
-  filterChipBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-
-  // Section header
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  sectionHeaderTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  sectionHeaderRight: {
-    fontSize: 13,
-    color: colors.textTertiary,
-  },
-
-  // Bill Card
-  billCard: {
-    backgroundColor: colors.cardBackground,
+    backgroundColor: COLORS.card,
     borderRadius: 16,
-    marginBottom: spacing.md,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
-    flexDirection: 'row',
-  },
-  billStatusStrip: {
-    width: 4,
-    borderTopLeftRadius: 16,
-    borderBottomLeftRadius: 16,
-  },
-  billCardInner: {
-    flex: 1,
-    padding: spacing.base,
-  },
-  billTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  billIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.primary + '10',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  billNumber: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  billInvoice: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 5,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusPillText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  countdownWrap: {
-    marginTop: spacing.sm,
-  },
-  infoChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: spacing.md,
-  },
-  infoChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceLight,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    gap: 4,
-  },
-  infoChipText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  billFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderLight,
-  },
-  billDateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  billDateText: {
-    fontSize: 11,
-    color: colors.textTertiary,
-  },
-  billActions: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  billActionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.primary + '10',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing.sm,
-    gap: 4,
-    backgroundColor: colors.info + '0A',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  cancelHintText: {
-    fontSize: 11,
-    color: colors.info,
+    padding: 16,
+    marginBottom: 16,
+    ...SHADOWS.small,
   },
 
-  // Empty
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
-  },
-  emptyIconWrap: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    marginBottom: 6,
-  },
-  emptyDesc: {
-    fontSize: 14,
-    color: colors.textTertiary,
-    textAlign: 'center',
-    paddingHorizontal: 40,
-    lineHeight: 20,
-    marginBottom: spacing.lg,
-  },
-  emptyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+  quickActionIcon: {
+    width: 48,
+    height: 48,
     borderRadius: 12,
-    gap: 6,
-  },
-  emptyBtnText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-
-  // Modal shared
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: colors.cardBackground,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: SCREEN_HEIGHT * 0.92,
-  },
-  dragHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 6,
-  },
-  modalSheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingBottom: spacing.sm,
-  },
-  modalSheetTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  modalBody: {
-    paddingHorizontal: spacing.base,
-  },
-  modalSheetFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.md,
-    paddingBottom: Platform.OS === 'ios' ? 34 : spacing.base,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderLight,
-  },
-
-  // Steps
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 40,
-    paddingVertical: spacing.sm,
-  },
-  stepItemWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  stepDot: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    backgroundColor: COLORS.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepDotActive: {
-    backgroundColor: colors.primary,
-  },
-  stepDotCompleted: {
-    backgroundColor: colors.success,
-  },
-  stepDotInactive: {
-    backgroundColor: colors.surfaceLight,
-  },
-  stepDotText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textTertiary,
-  },
-  stepLine: {
+
+  quickActionContent: {
     flex: 1,
-    height: 2,
-    backgroundColor: colors.borderLight,
-    marginHorizontal: 4,
-  },
-  stepLabel: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: spacing.sm,
+    marginLeft: 12,
   },
 
-  // Footer buttons
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  backBtnText: {
-    color: colors.primary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  nextBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-  },
-  nextBtnDisabled: {
-    opacity: 0.4,
-  },
-  nextBtnText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  generateBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.success,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-  },
-  generateBtnText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-
-  // Form
-  formField: {
-    marginTop: spacing.lg,
-  },
-  formLabelRow: {
-    flexDirection: 'row',
-    marginBottom: 6,
-  },
-  formLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  formRequired: {
-    fontSize: 13,
-    color: colors.error,
-    marginLeft: 2,
-  },
-  formHint: {
-    fontSize: 11,
-    color: colors.textTertiary,
-    marginTop: 4,
-  },
-  selectBox: {
-    backgroundColor: colors.background,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-  },
-  selectBoxContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  selectBoxTitle: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.textPrimary,
-  },
-  selectBoxSub: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  invoiceIconSmall: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  transportGrid: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  transportOption: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    backgroundColor: colors.background,
-  },
-  transportOptionActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary + '0A',
-  },
-  transportOptionLabel: {
-    fontSize: 12,
-    marginTop: 4,
-    fontWeight: '500',
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.background,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-  },
-  input: {
-    flex: 1,
-    paddingVertical: Platform.OS === 'ios' ? 14 : 10,
-    marginLeft: 8,
+  quickActionTitle: {
     fontSize: 15,
-    color: colors.textPrimary,
+    fontWeight: '700',
+    color: COLORS.text,
+    marginBottom: 2,
   },
-  inputSuffix: {
+
+  quickActionDesc: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+
+  // ═══ CARD ═══
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    marginBottom: 16,
+    overflow: 'hidden',
+    ...SHADOWS.medium,
+  },
+
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderLight,
+    backgroundColor: COLORS.background,
+  },
+
+  cardIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  cardTitleContainer: {
+    marginLeft: 12,
+    flex: 1,
+  },
+
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+
+  cardSubtitle: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+
+  cardContent: {
+    padding: 16,
+  },
+
+  // ═══ FORM FIELDS ═══
+  field: {
+    marginBottom: 16,
+  },
+
+  row: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 16,
+  },
+
+  column: {
+    flex: 1,
+  },
+
+  label: {
     fontSize: 13,
-    color: colors.textTertiary,
+    fontWeight: '600',
+    color: COLORS.text,
+    marginBottom: 8,
+  },
+
+  required: {
+    color: COLORS.danger,
+    fontSize: 13,
+  },
+
+  input: {
+    backgroundColor: COLORS.background,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: Platform.OS === 'ios' ? 14 : 12,
+    fontSize: 15,
+    color: COLORS.text,
+  },
+
+  inputError: {
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.dangerLight,
+  },
+
+  errorText: {
+    fontSize: 11,
+    color: COLORS.danger,
+    marginTop: 4,
+    marginLeft: 4,
+    fontWeight: '500',
+  },
+
+  hint: {
+    fontSize: 11,
+    color: COLORS.textTertiary,
+    marginTop: 4,
     marginLeft: 4,
   },
-  radioRow: {
+
+  // ═══ AMOUNT INPUT ═══
+  amountInput: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.background,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+
+  currencyBadge: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 14,
+    paddingVertical: Platform.OS === 'ios' ? 14 : 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  currencySymbol: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFF',
+  },
+
+  amountField: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: Platform.OS === 'ios' ? 14 : 12,
+    fontSize: 15,
+    color: COLORS.text,
+    fontWeight: '600',
+  },
+
+  // ═══ ADDRESS SECTION ═══
+  addressSection: {
+    marginBottom: 16,
+  },
+
+  addressHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+
+  addressBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.successLight,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 6,
+  },
+
+  addressBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.success,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+
+  autoFilledBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.successLight,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    gap: 4,
+  },
+
+  autoFilledText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.success,
+  },
+
+  readOnlySection: {
+    backgroundColor: COLORS.borderLight,
+    borderRadius: 12,
+    padding: 12,
+  },
+
+  readOnlyInput: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 10,
+  },
+
+  readOnlyText: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    fontWeight: '500',
+  },
+
+  // ═══ ARROW DIVIDER ═══
+  arrowDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 12,
+  },
+
+  arrowLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: COLORS.border,
+  },
+
+  arrowCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 12,
+  },
+
+  // ═══ SELECT INPUT ═══
+  selectInput: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.background,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: Platform.OS === 'ios' ? 14 : 12,
+  },
+
+  selectText: {
+    fontSize: 15,
+    color: COLORS.text,
+    fontWeight: '500',
+  },
+
+  selectPlaceholder: {
+    fontSize: 15,
+    color: COLORS.textTertiary,
+  },
+
+  // ═══ MODE GRID ═══
+  modeGrid: {
     flexDirection: 'row',
     gap: 10,
   },
-  radioOption: {
+
+  modeButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
+    justifyContent: 'center',
+    backgroundColor: COLORS.background,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.borderLight,
-    backgroundColor: colors.background,
-    gap: 8,
+    paddingVertical: 14,
+    gap: 6,
   },
-  radioOptionActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary + '08',
+
+  modeButtonActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
-  radioCircle: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: colors.border,
+
+  modeText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+  },
+
+  modeTextActive: {
+    color: '#FFF',
+  },
+
+  // ═══ LABEL ROW ═══
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+
+  autoCalcButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 6,
+  },
+
+  autoCalcText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+
+  // ═══ INFO BOX ═══
+  infoBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 10,
+    padding: 12,
+    gap: 10,
+    marginTop: 8,
+  },
+
+  infoText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.primary,
+    lineHeight: 18,
+  },
+
+  // ═══ FOOTER ═══
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    backgroundColor: COLORS.card,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderLight,
+    ...SHADOWS.medium,
+  },
+
+  prepareButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary,
+    paddingVertical: 16,
+    borderRadius: 16,
+    gap: 12,
+    ...SHADOWS.medium,
+  },
+
+  buttonIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioCircleActive: {
-    borderColor: colors.primary,
-  },
-  radioCircleInner: {
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-    backgroundColor: colors.primary,
-  },
-  radioLabel: {
-    fontSize: 13,
-    color: colors.textPrimary,
-  },
-  validityBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.success + '10',
-    padding: 12,
-    borderRadius: 12,
-    marginTop: spacing.md,
-    gap: 8,
-  },
-  validityBannerText: {
-    fontSize: 13,
-    color: colors.success,
-    fontWeight: '500',
+
+  prepareButtonText: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#FFF',
+    flex: 1,
+    textAlign: 'center',
   },
 
-  // Review
-  reviewTitle: {
+  // ═══ MODAL ═══
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+
+  modalContainer: {
+    backgroundColor: COLORS.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '80%',
+  },
+
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderLight,
+  },
+
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+
+  modalCloseButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // ═══ INVOICE ITEM ═══
+  invoiceItem: {
+    backgroundColor: COLORS.background,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+
+  invoiceItemHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+
+  invoiceItemLeft: {
+    flex: 1,
+  },
+
+  invoiceItemNumber: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.text,
+    marginBottom: 4,
+  },
+
+  invoiceItemCustomer: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+  },
+
+  invoiceItemRight: {
+    alignItems: 'flex-end',
+  },
+
+  invoiceItemAmount: {
     fontSize: 16,
     fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: spacing.md,
-  },
-  reviewCard: {
-    backgroundColor: colors.background,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: spacing.md,
-  },
-  reviewSectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  reviewRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 5,
-  },
-  reviewKey: {
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  reviewVal: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    fontWeight: '500',
+    color: COLORS.success,
+    marginBottom: 2,
   },
 
-  // Invoice selector
-  invoiceListItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderLight,
-  },
-  invoiceListItemSelected: {
-    backgroundColor: colors.primary + '08',
-    marginHorizontal: -spacing.base,
-    paddingHorizontal: spacing.base,
-    borderRadius: 12,
-  },
-  invoiceListTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  invoiceListSub: {
+  invoiceItemDate: {
     fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 1,
-  },
-  invoiceIneligible: {
-    fontSize: 11,
-    color: colors.error,
-    marginTop: 2,
+    color: COLORS.textTertiary,
   },
 
-  // Bill details
-  detailStatusBanner: {
+  invoiceItemFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 14,
-    marginTop: spacing.sm,
-    gap: 8,
-  },
-  detailStatusText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  detailFieldWrap: {
-    marginTop: spacing.lg,
-  },
-  detailFieldLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-    marginBottom: 8,
-  },
-  copyField: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.background,
-    padding: 14,
-    borderRadius: 12,
   },
-  copyFieldText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.textPrimary,
-  },
-  detailCard: {
-    backgroundColor: colors.background,
-    borderRadius: 12,
-    padding: 14,
-  },
-  detailRowInline: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 5,
-  },
-  detailRowLabel: {
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  detailRowValue: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    fontWeight: '500',
-  },
-  validityTimeline: {
+
+  invoiceItemBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.background,
-    padding: 14,
-    borderRadius: 12,
-  },
-  validityPoint: {
-    alignItems: 'center',
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
     gap: 4,
   },
-  validityDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  validityPointText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  validityLineH: {
-    flex: 1,
-    height: 2,
-    backgroundColor: colors.borderLight,
-    marginHorizontal: 12,
-  },
-  detailActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: spacing.md,
-    paddingBottom: Platform.OS === 'ios' ? 34 : spacing.base,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderLight,
-  },
-  detailActionBtn: {
-    alignItems: 'center',
-    gap: 4,
-  },
-  detailActionCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  detailActionLabel: {
+
+  invoiceItemBadgeText: {
     fontSize: 11,
     fontWeight: '600',
+    color: COLORS.primary,
   },
 
-  // More menu
-  moreMenuSheet: {
-    position: 'absolute',
-    bottom: 100,
-    right: spacing.base,
-    backgroundColor: colors.cardBackground,
-    borderRadius: 16,
-    padding: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 10,
-    minWidth: 200,
-  },
-  moreMenuItem: {
+  // ═══ TRANSPORTER ITEM ═══
+  transporterItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    backgroundColor: COLORS.background,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
     gap: 12,
-    borderRadius: 10,
   },
-  moreMenuItemActive: {
-    backgroundColor: colors.primary + '10',
+
+  transporterItemIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: COLORS.warningLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  moreMenuLabel: {
-    fontSize: 14,
-    color: colors.textPrimary,
+
+  transporterItemContent: {
+    flex: 1,
+  },
+
+  transporterItemName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.text,
+    marginBottom: 4,
+  },
+
+  transporterItemGstin: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginBottom: 2,
+  },
+
+  transporterItemPhone: {
+    fontSize: 12,
+    color: COLORS.textTertiary,
+  },
+
+  // ═══ STATE OPTION ═══
+  stateOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderLight,
+  },
+
+  stateOptionText: {
+    fontSize: 15,
+    color: COLORS.text,
+    fontWeight: '500',
   },
 });

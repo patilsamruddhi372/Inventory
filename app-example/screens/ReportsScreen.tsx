@@ -1,7 +1,4 @@
 // app-example/screens/ReportsScreen.tsx
-// ══════════════════════════════════════
-// PART 1 of 3 — Paste this first
-// ══════════════════════════════════════
 
 import React, { useState, useRef, useEffect, useCallback, useMemo, useReducer } from 'react';
 import {
@@ -24,7 +21,6 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 import { Header } from '../components/common/Header';
 import type { RootStackParamList } from '../types';
 
@@ -354,7 +350,6 @@ const GENERATORS: Record<ReportType, () => ReportData> = {
   [REPORT_TYPES.PURCHASE]: genPurchase, [REPORT_TYPES.STOCK]: genStock,
 };
 
-// Mock async
 const mockExport = async (rt: string, fmt: string) => {
   await new Promise(r => setTimeout(r, TIMING.EXPORT));
   return { success: true, fileName: `${sanitizeFileName(rt)}_${Date.now()}.${fmt.toLowerCase()}` };
@@ -364,12 +359,6 @@ const mockShare = async (_rt: string, ct: ContactType) => {
   await new Promise(r => setTimeout(r, TIMING.SHARE));
   return { success: true, message: `Shared via ${ct === 'email' ? 'Email' : 'SMS'}` };
 };
-
-// ══════════════════════════════════════
-// END OF PART 1 — Continue with Part 2
-// ══════════════════════════════════════// ══════════════════════════════════════
-// PART 2 of 3 — Paste after Part 1
-// ══════════════════════════════════════
 
 // ════════════════════════════════════════
 //  REPORT ELEMENT TYPES & BUILDER
@@ -697,8 +686,8 @@ const FilterPicker: React.FC<{ visible: boolean; onClose: () => void; reportType
   const DayScroll: React.FC<{ date: Date; onDay: (d: number) => void }> = ({ date, onDay }) => (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
       {Array.from({ length: getDaysInMonth(date.getMonth(), date.getFullYear()) }, (_, i) => i + 1).map(d => (
-        <TouchableOpacity key={d} style={[st.dayBtn, date.getDate() === d && st.dayBtnA]} onPress={() => onDay(d)}>
-          <Text style={[st.dayBtnT, date.getDate() === d && st.dayBtnTA]}>{d}</Text>
+        <TouchableOpacity key={d} style={[sty.dayBtn, date.getDate() === d && sty.dayBtnA]} onPress={() => onDay(d)}>
+          <Text style={[sty.dayBtnT, date.getDate() === d && sty.dayBtnTA]}>{d}</Text>
         </TouchableOpacity>
       ))}
     </ScrollView>
@@ -707,8 +696,8 @@ const FilterPicker: React.FC<{ visible: boolean; onClose: () => void; reportType
   const MonthScroll: React.FC<{ date: Date; onMonth: (m: number) => void }> = ({ date, onMonth }) => (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
       {MONTHS_SHORT.map((m, i) => (
-        <TouchableOpacity key={i} style={[st.miniBtn, date.getMonth() === i && st.miniBtnA]} onPress={() => onMonth(i)}>
-          <Text style={[st.miniBtnT, date.getMonth() === i && st.miniBtnTA]}>{m}</Text>
+        <TouchableOpacity key={i} style={[sty.miniBtn, date.getMonth() === i && sty.miniBtnA]} onPress={() => onMonth(i)}>
+          <Text style={[sty.miniBtnT, date.getMonth() === i && sty.miniBtnTA]}>{m}</Text>
         </TouchableOpacity>
       ))}
     </ScrollView>
@@ -716,36 +705,36 @@ const FilterPicker: React.FC<{ visible: boolean; onClose: () => void; reportType
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View style={st.overlay}><View style={st.filterModal}>
-        <View style={st.mHeader}><View><Text style={st.mTitle}>Select Period</Text><Text style={st.mSub}>{reportType} • {FILTER_LABELS[fm]}</Text></View><TouchableOpacity onPress={onClose} style={st.closeBtn}><Ionicons name="close" size={24} color="#64748B" /></TouchableOpacity></View>
-        <ScrollView style={st.filterContent} showsVerticalScrollIndicator={false}>
+      <View style={sty.overlay}><View style={sty.filterModal}>
+        <View style={sty.mHeader}><View><Text style={sty.mTitle}>Select Period</Text><Text style={sty.mSub}>{reportType} • {FILTER_LABELS[fm]}</Text></View><TouchableOpacity onPress={onClose} style={sty.closeBtn}><Ionicons name="close" size={24} color="#64748B" /></TouchableOpacity></View>
+        <ScrollView style={sty.filterContent} showsVerticalScrollIndicator={false}>
           {fm === 'monthly' && (<>
-            <Text style={st.fLabel}>Month</Text>
-            <View style={st.monthGrid}>{MONTHS_SHORT.map((m, i) => (<TouchableOpacity key={i} style={[st.monthItem, mo === i && st.monthItemA]} onPress={() => setMo(i)}><Text style={[st.monthItemT, mo === i && st.monthItemTA]}>{m}</Text></TouchableOpacity>))}</View>
-            <Text style={[st.fLabel, { marginTop: 20 }]}>Year</Text>
-            <View style={st.yearRow}>{yrs.map(y => (<TouchableOpacity key={y} style={[st.yearItem, yr === y && st.yearItemA]} onPress={() => setYr(y)}><Text style={[st.yearItemT, yr === y && st.yearItemTA]}>{y}</Text></TouchableOpacity>))}</View>
-            <View style={st.fPreview}><Ionicons name="calendar" size={18} color="#6366F1" /><Text style={st.fPreviewT}>{MONTHS_FULL[mo]} {yr}</Text></View>
+            <Text style={sty.fLabel}>Month</Text>
+            <View style={sty.monthGrid}>{MONTHS_SHORT.map((m, i) => (<TouchableOpacity key={i} style={[sty.monthItem, mo === i && sty.monthItemA]} onPress={() => setMo(i)}><Text style={[sty.monthItemT, mo === i && sty.monthItemTA]}>{m}</Text></TouchableOpacity>))}</View>
+            <Text style={[sty.fLabel, { marginTop: 20 }]}>Year</Text>
+            <View style={sty.yearRow}>{yrs.map(y => (<TouchableOpacity key={y} style={[sty.yearItem, yr === y && sty.yearItemA]} onPress={() => setYr(y)}><Text style={[sty.yearItemT, yr === y && sty.yearItemTA]}>{y}</Text></TouchableOpacity>))}</View>
+            <View style={sty.fPreview}><Ionicons name="calendar" size={18} color="#6366F1" /><Text style={sty.fPreviewT}>{MONTHS_FULL[mo]} {yr}</Text></View>
           </>)}
           {fm === 'yearly' && (<>
-            <Text style={st.fLabel}>Financial Year</Text>
-            <View style={{ gap: 8 }}>{FINANCIAL_YEARS.map(f => (<TouchableOpacity key={f} style={[st.fyItem, fy === f && st.fyItemA]} onPress={() => setFy(f)}><Text style={[st.fyItemT, fy === f && st.fyItemTA]}>FY {f}</Text><Text style={[st.fyItemS, fy === f && st.fyItemSA]}>Apr {f.split('-')[0]} — Mar 20{f.split('-')[1]}</Text>{fy === f && <Ionicons name="checkmark-circle" size={22} color="#6366F1" />}</TouchableOpacity>))}</View>
+            <Text style={sty.fLabel}>Financial Year</Text>
+            <View style={{ gap: 8 }}>{FINANCIAL_YEARS.map(f => (<TouchableOpacity key={f} style={[sty.fyItem, fy === f && sty.fyItemA]} onPress={() => setFy(f)}><Text style={[sty.fyItemT, fy === f && sty.fyItemTA]}>FY {f}</Text><Text style={[sty.fyItemS, fy === f && sty.fyItemSA]}>Apr {f.split('-')[0]} — Mar 20{f.split('-')[1]}</Text>{fy === f && <Ionicons name="checkmark-circle" size={22} color="#6366F1" />}</TouchableOpacity>))}</View>
           </>)}
           {fm === 'dateRange' && (<>
-            <Text style={st.fLabel}>From</Text>
-            <TouchableOpacity style={[st.dateBtn, df === 'from' && st.dateBtnA]} onPress={() => setDf(df === 'from' ? null : 'from')}><Ionicons name="calendar-outline" size={18} color="#6366F1" /><Text style={st.dateBtnT}>{formatDateFull(fd)}</Text></TouchableOpacity>
-            {df === 'from' && <View style={st.datePicker}><DayScroll date={fd} onDay={d => setFd(new Date(fd.getFullYear(), fd.getMonth(), d))} /><MonthScroll date={fd} onMonth={m => setFd(new Date(fd.getFullYear(), m, Math.min(fd.getDate(), getDaysInMonth(m, fd.getFullYear()))))} /></View>}
-            <Text style={[st.fLabel, { marginTop: 16 }]}>To</Text>
-            <TouchableOpacity style={[st.dateBtn, df === 'to' && st.dateBtnA]} onPress={() => setDf(df === 'to' ? null : 'to')}><Ionicons name="calendar-outline" size={18} color="#6366F1" /><Text style={st.dateBtnT}>{formatDateFull(td)}</Text></TouchableOpacity>
-            {df === 'to' && <View style={st.datePicker}><DayScroll date={td} onDay={d => setTd(new Date(td.getFullYear(), td.getMonth(), d))} /><MonthScroll date={td} onMonth={m => setTd(new Date(td.getFullYear(), m, Math.min(td.getDate(), getDaysInMonth(m, td.getFullYear()))))} /></View>}
-            <View style={st.fPreview}><Text style={st.fPreviewT}>{daysBetween(fd, td)} days</Text></View>
+            <Text style={sty.fLabel}>From</Text>
+            <TouchableOpacity style={[sty.dateBtn, df === 'from' && sty.dateBtnA]} onPress={() => setDf(df === 'from' ? null : 'from')}><Ionicons name="calendar-outline" size={18} color="#6366F1" /><Text style={sty.dateBtnT}>{formatDateFull(fd)}</Text></TouchableOpacity>
+            {df === 'from' && <View style={sty.datePicker}><DayScroll date={fd} onDay={d => setFd(new Date(fd.getFullYear(), fd.getMonth(), d))} /><MonthScroll date={fd} onMonth={m => setFd(new Date(fd.getFullYear(), m, Math.min(fd.getDate(), getDaysInMonth(m, fd.getFullYear()))))} /></View>}
+            <Text style={[sty.fLabel, { marginTop: 16 }]}>To</Text>
+            <TouchableOpacity style={[sty.dateBtn, df === 'to' && sty.dateBtnA]} onPress={() => setDf(df === 'to' ? null : 'to')}><Ionicons name="calendar-outline" size={18} color="#6366F1" /><Text style={sty.dateBtnT}>{formatDateFull(td)}</Text></TouchableOpacity>
+            {df === 'to' && <View style={sty.datePicker}><DayScroll date={td} onDay={d => setTd(new Date(td.getFullYear(), td.getMonth(), d))} /><MonthScroll date={td} onMonth={m => setTd(new Date(td.getFullYear(), m, Math.min(td.getDate(), getDaysInMonth(m, td.getFullYear()))))} /></View>}
+            <View style={sty.fPreview}><Text style={sty.fPreviewT}>{daysBetween(fd, td)} days</Text></View>
           </>)}
           {fm === 'asOfDate' && (<>
-            <Text style={st.fLabel}>As of</Text>
-            <TouchableOpacity style={[st.dateBtn, st.dateBtnA]} onPress={() => setDf('asOf')}><Ionicons name="calendar-outline" size={18} color="#6366F1" /><Text style={st.dateBtnT}>{formatDateFull(ad)}</Text></TouchableOpacity>
-            {df === 'asOf' && <View style={st.datePicker}><DayScroll date={ad} onDay={d => setAd(new Date(ad.getFullYear(), ad.getMonth(), d))} /></View>}
+            <Text style={sty.fLabel}>As of</Text>
+            <TouchableOpacity style={[sty.dateBtn, sty.dateBtnA]} onPress={() => setDf('asOf')}><Ionicons name="calendar-outline" size={18} color="#6366F1" /><Text style={sty.dateBtnT}>{formatDateFull(ad)}</Text></TouchableOpacity>
+            {df === 'asOf' && <View style={sty.datePicker}><DayScroll date={ad} onDay={d => setAd(new Date(ad.getFullYear(), ad.getMonth(), d))} /></View>}
           </>)}
         </ScrollView>
-        <View style={st.mActions}><TouchableOpacity style={st.cancelBtn} onPress={onClose}><Text style={st.cancelBtnT}>Cancel</Text></TouchableOpacity><TouchableOpacity style={st.applyBtn} onPress={apply}><Text style={st.applyBtnT}>Generate</Text></TouchableOpacity></View>
+        <View style={sty.mActions}><TouchableOpacity style={sty.cancelBtn} onPress={onClose}><Text style={sty.cancelBtnT}>Cancel</Text></TouchableOpacity><TouchableOpacity style={sty.applyBtn} onPress={apply}><Text style={sty.applyBtnT}>Generate</Text></TouchableOpacity></View>
       </View></View>
     </Modal>
   );
@@ -768,21 +757,21 @@ const ShareModal: React.FC<{ visible: boolean; onClose: () => void; reportType: 
   };
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View style={st.overlay}><View style={st.shareModal}>
-        <View style={st.mHeader}><Text style={st.mTitle}>Share {reportType}</Text><TouchableOpacity onPress={onClose} style={st.closeBtn}><Ionicons name="close" size={24} color="#64748B" /></TouchableOpacity></View>
+      <View style={sty.overlay}><View style={sty.shareModal}>
+        <View style={sty.mHeader}><Text style={sty.mTitle}>Share {reportType}</Text><TouchableOpacity onPress={onClose} style={sty.closeBtn}><Ionicons name="close" size={24} color="#64748B" /></TouchableOpacity></View>
         <ScrollView style={{ padding: 20 }}>
-          <View style={st.ctRow}>{(['email','mobile'] as ContactType[]).map(t => (<TouchableOpacity key={t} style={[st.ctBtn, ct===t && st.ctBtnA]} onPress={() => { setCt(t); setC(''); setErr({}); }}><Ionicons name={t==='email'?'mail':'phone-portrait'} size={20} color={ct===t?'#fff':'#6366F1'} /><Text style={[st.ctBtnT, ct===t && st.ctBtnTA]}>{t==='email'?'Email':'SMS'}</Text></TouchableOpacity>))}</View>
-          <View style={st.iGroup}><Text style={st.iLabel}>{ct==='email'?'Email':'Mobile'}</Text><TextInput style={[st.input, err.c && st.inputErr]} placeholder={ct==='email'?'Email':'10-digit'} placeholderTextColor="#94A3B8" value={c} onChangeText={t => { setC(ct==='mobile'?sanitizeMobile(t):t); setErr({}); }} keyboardType={ct==='email'?'email-address':'phone-pad'} autoCapitalize="none" maxLength={ct==='mobile'?10:undefined} />{err.c && <Text style={st.errT}>{err.c}</Text>}</View>
-          <View style={st.iGroup}><Text style={st.iLabel}>Message (Optional)</Text><TextInput style={[st.input, st.tArea]} placeholder="Message..." placeholderTextColor="#94A3B8" value={m} onChangeText={setM} multiline maxLength={500} /></View>
+          <View style={sty.ctRow}>{(['email','mobile'] as ContactType[]).map(t => (<TouchableOpacity key={t} style={[sty.ctBtn, ct===t && sty.ctBtnA]} onPress={() => { setCt(t); setC(''); setErr({}); }}><Ionicons name={t==='email'?'mail':'phone-portrait'} size={20} color={ct===t?'#fff':'#6366F1'} /><Text style={[sty.ctBtnT, ct===t && sty.ctBtnTA]}>{t==='email'?'Email':'SMS'}</Text></TouchableOpacity>))}</View>
+          <View style={sty.iGroup}><Text style={sty.iLabel}>{ct==='email'?'Email':'Mobile'}</Text><TextInput style={[sty.input, err.c && sty.inputErr]} placeholder={ct==='email'?'Email':'10-digit'} placeholderTextColor="#94A3B8" value={c} onChangeText={t => { setC(ct==='mobile'?sanitizeMobile(t):t); setErr({}); }} keyboardType={ct==='email'?'email-address':'phone-pad'} autoCapitalize="none" maxLength={ct==='mobile'?10:undefined} />{err.c && <Text style={sty.errT}>{err.c}</Text>}</View>
+          <View style={sty.iGroup}><Text style={sty.iLabel}>Message (Optional)</Text><TextInput style={[sty.input, sty.tArea]} placeholder="Message..." placeholderTextColor="#94A3B8" value={m} onChangeText={setM} multiline maxLength={500} /></View>
         </ScrollView>
-        <View style={st.mActions}><TouchableOpacity style={st.cancelBtn} onPress={onClose} disabled={loading}><Text style={st.cancelBtnT}>Cancel</Text></TouchableOpacity><TouchableOpacity style={[st.shareBtn, loading && st.disabled]} onPress={validate} disabled={loading}>{loading ? <ActivityIndicator size="small" color="#fff" /> : <><Ionicons name="send" size={18} color="#fff" /><Text style={st.shareBtnT}>Share</Text></>}</TouchableOpacity></View>
+        <View style={sty.mActions}><TouchableOpacity style={sty.cancelBtn} onPress={onClose} disabled={loading}><Text style={sty.cancelBtnT}>Cancel</Text></TouchableOpacity><TouchableOpacity style={[sty.shareBtn, loading && sty.disabled]} onPress={validate} disabled={loading}>{loading ? <ActivityIndicator size="small" color="#fff" /> : <><Ionicons name="send" size={18} color="#fff" /><Text style={sty.shareBtnT}>Share</Text></>}</TouchableOpacity></View>
       </View></View>
     </Modal>
   );
 });
 
 // ════════════════════════════════════════
-//  BUNDLE SHARE MODAL (Share All to CA)
+//  BUNDLE SHARE MODAL
 // ════════════════════════════════════════
 
 const allReportDefs: Array<{ type: ReportType; label: string; color: string; filterMode: FilterMode }> = [
@@ -843,21 +832,21 @@ const BundleShareModal: React.FC<{ visible: boolean; onClose: () => void; savedC
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View style={st.overlay}><View style={bs.modal}>
-        <View style={st.mHeader}><View><Text style={st.mTitle}>Share to CA</Text><Text style={bs.stepInd}>Step {stepNum}/4</Text></View><TouchableOpacity onPress={onClose} style={st.closeBtn}><Ionicons name="close" size={24} color="#64748B" /></TouchableOpacity></View>
+      <View style={sty.overlay}><View style={bs.modal}>
+        <View style={sty.mHeader}><View><Text style={sty.mTitle}>Share to CA</Text><Text style={bs.stepInd}>Step {stepNum}/4</Text></View><TouchableOpacity onPress={onClose} style={sty.closeBtn}><Ionicons name="close" size={24} color="#64748B" /></TouchableOpacity></View>
         <View style={bs.progBar}>{steps.map((s, i) => (<View key={s} style={[bs.progDot, i < stepNum && bs.progDotA]} />))}</View>
 
         <ScrollView style={{ padding: 20 }} showsVerticalScrollIndicator={false}>
           {step === 'select' && (<>
-            <Text style={st.fLabel}>Quick Select</Text>
+            <Text style={sty.fLabel}>Quick Select</Text>
             <View style={bs.qRow}>
               <TouchableOpacity style={bs.qBtn} onPress={selectMonthly}><Ionicons name="flash" size={16} color="#6366F1" /><Text style={bs.qBtnT}>Monthly GST</Text><Text style={bs.qBtnS}>1, 3B, 2B</Text></TouchableOpacity>
               <TouchableOpacity style={bs.qBtn} onPress={selectYearly}><Ionicons name="calendar" size={16} color="#10B981" /><Text style={bs.qBtnT}>Annual</Text><Text style={bs.qBtnS}>9, 9C</Text></TouchableOpacity>
               <TouchableOpacity style={bs.qBtn} onPress={selectAll}><Ionicons name="list" size={16} color="#F59E0B" /><Text style={bs.qBtnT}>All</Text></TouchableOpacity>
             </View>
-            <Text style={[st.fLabel, { marginTop: 16 }]}>Period Type</Text>
+            <Text style={[sty.fLabel, { marginTop: 16 }]}>Period Type</Text>
             <View style={bs.ptRow}>{(['monthly','yearly'] as const).map(t => (<TouchableOpacity key={t} style={[bs.ptBtn, pType===t && bs.ptBtnA]} onPress={() => { setPType(t); setSel([]); }}><Text style={[bs.ptBtnT, pType===t && bs.ptBtnTA]}>{t === 'monthly' ? 'Monthly' : 'Yearly'}</Text></TouchableOpacity>))}</View>
-            <Text style={[st.fLabel, { marginTop: 16 }]}>Reports</Text>
+            <Text style={[sty.fLabel, { marginTop: 16 }]}>Reports</Text>
             {filtered.map(r => { const on = sel.includes(r.type); return (
               <TouchableOpacity key={r.type} style={[bs.chkBox, on && bs.chkBoxA]} onPress={() => toggle(r.type)}>
                 <View style={[bs.chk, on && bs.chkA]}>{on && <Ionicons name="checkmark" size={14} color="#fff" />}</View>
@@ -869,26 +858,26 @@ const BundleShareModal: React.FC<{ visible: boolean; onClose: () => void; savedC
 
           {step === 'period' && (<>
             {pType === 'monthly' ? (<>
-              <Text style={st.fLabel}>Month</Text>
-              <View style={st.monthGrid}>{MONTHS_SHORT.map((m, i) => (<TouchableOpacity key={i} style={[st.monthItem, mo===i && st.monthItemA]} onPress={() => setMo(i)}><Text style={[st.monthItemT, mo===i && st.monthItemTA]}>{m}</Text></TouchableOpacity>))}</View>
-              <Text style={[st.fLabel, { marginTop: 20 }]}>Year</Text>
-              <View style={st.yearRow}>{yrs.map(y => (<TouchableOpacity key={y} style={[st.yearItem, yr===y && st.yearItemA]} onPress={() => setYr(y)}><Text style={[st.yearItemT, yr===y && st.yearItemTA]}>{y}</Text></TouchableOpacity>))}</View>
+              <Text style={sty.fLabel}>Month</Text>
+              <View style={sty.monthGrid}>{MONTHS_SHORT.map((m, i) => (<TouchableOpacity key={i} style={[sty.monthItem, mo===i && sty.monthItemA]} onPress={() => setMo(i)}><Text style={[sty.monthItemT, mo===i && sty.monthItemTA]}>{m}</Text></TouchableOpacity>))}</View>
+              <Text style={[sty.fLabel, { marginTop: 20 }]}>Year</Text>
+              <View style={sty.yearRow}>{yrs.map(y => (<TouchableOpacity key={y} style={[sty.yearItem, yr===y && sty.yearItemA]} onPress={() => setYr(y)}><Text style={[sty.yearItemT, yr===y && sty.yearItemTA]}>{y}</Text></TouchableOpacity>))}</View>
             </>) : (<>
-              <Text style={st.fLabel}>Financial Year</Text>
-              <View style={{ gap: 8 }}>{FINANCIAL_YEARS.map(f => (<TouchableOpacity key={f} style={[st.fyItem, fy===f && st.fyItemA]} onPress={() => setFy(f)}><Text style={[st.fyItemT, fy===f && st.fyItemTA]}>FY {f}</Text>{fy===f && <Ionicons name="checkmark-circle" size={22} color="#6366F1" />}</TouchableOpacity>))}</View>
+              <Text style={sty.fLabel}>Financial Year</Text>
+              <View style={{ gap: 8 }}>{FINANCIAL_YEARS.map(f => (<TouchableOpacity key={f} style={[sty.fyItem, fy===f && sty.fyItemA]} onPress={() => setFy(f)}><Text style={[sty.fyItemT, fy===f && sty.fyItemTA]}>FY {f}</Text>{fy===f && <Ionicons name="checkmark-circle" size={22} color="#6366F1" />}</TouchableOpacity>))}</View>
             </>)}
-            <View style={st.fPreview}><Ionicons name="calendar" size={18} color="#6366F1" /><Text style={st.fPreviewT}>{periodText}</Text></View>
+            <View style={sty.fPreview}><Ionicons name="calendar" size={18} color="#6366F1" /><Text style={sty.fPreviewT}>{periodText}</Text></View>
           </>)}
 
           {step === 'ca' && (<>
-            <Text style={st.fLabel}>Share Via</Text>
+            <Text style={sty.fLabel}>Share Via</Text>
             <View style={bs.svRow}>{([{ k: 'email' as const, i: 'mail', l: 'Email' }, { k: 'whatsapp' as const, i: 'logo-whatsapp', l: 'WhatsApp' }, { k: 'both' as const, i: 'paper-plane', l: 'Both' }]).map(it => (<TouchableOpacity key={it.k} style={[bs.svBtn, shareVia===it.k && bs.svBtnA]} onPress={() => setShareVia(it.k)}><Ionicons name={it.i as any} size={18} color={shareVia===it.k?'#fff':'#6366F1'} /><Text style={[bs.svBtnT, shareVia===it.k && bs.svBtnTA]}>{it.l}</Text></TouchableOpacity>))}</View>
-            <Text style={[st.fLabel, { marginTop: 16 }]}>CA Details</Text>
-            <View style={st.iGroup}><Text style={st.iLabel}>Name *</Text><TextInput style={[st.input, err.caName && st.inputErr]} placeholder="CA Name" placeholderTextColor="#94A3B8" value={caName} onChangeText={t => { setCaName(t); setErr(e => ({...e, caName: ''})); }} /></View>
-            <View style={st.iGroup}><Text style={st.iLabel}>Firm</Text><TextInput style={st.input} placeholder="Optional" placeholderTextColor="#94A3B8" value={caFirm} onChangeText={setCaFirm} /></View>
-            <View style={st.iGroup}><Text style={st.iLabel}>Email *</Text><TextInput style={[st.input, err.caEmail && st.inputErr]} placeholder="ca@example.com" placeholderTextColor="#94A3B8" value={caEmail} onChangeText={t => { setCaEmail(t); setErr(e => ({...e, caEmail: ''})); }} keyboardType="email-address" autoCapitalize="none" /></View>
-            <View style={st.iGroup}><Text style={st.iLabel}>Mobile</Text><TextInput style={[st.input, err.caMobile && st.inputErr]} placeholder="Optional" placeholderTextColor="#94A3B8" value={caMobile} onChangeText={t => { setCaMobile(sanitizeMobile(t)); setErr(e => ({...e, caMobile: ''})); }} keyboardType="phone-pad" maxLength={10} /></View>
-            <View style={st.iGroup}><Text style={st.iLabel}>Message</Text><TextInput style={[st.input, st.tArea]} placeholder="Hi, please find attached..." placeholderTextColor="#94A3B8" value={msg} onChangeText={setMsg} multiline maxLength={500} /></View>
+            <Text style={[sty.fLabel, { marginTop: 16 }]}>CA Details</Text>
+            <View style={sty.iGroup}><Text style={sty.iLabel}>Name *</Text><TextInput style={[sty.input, err.caName && sty.inputErr]} placeholder="CA Name" placeholderTextColor="#94A3B8" value={caName} onChangeText={t => { setCaName(t); setErr(e => ({...e, caName: ''})); }} /></View>
+            <View style={sty.iGroup}><Text style={sty.iLabel}>Firm</Text><TextInput style={sty.input} placeholder="Optional" placeholderTextColor="#94A3B8" value={caFirm} onChangeText={setCaFirm} /></View>
+            <View style={sty.iGroup}><Text style={sty.iLabel}>Email *</Text><TextInput style={[sty.input, err.caEmail && sty.inputErr]} placeholder="ca@example.com" placeholderTextColor="#94A3B8" value={caEmail} onChangeText={t => { setCaEmail(t); setErr(e => ({...e, caEmail: ''})); }} keyboardType="email-address" autoCapitalize="none" /></View>
+            <View style={sty.iGroup}><Text style={sty.iLabel}>Mobile</Text><TextInput style={[sty.input, err.caMobile && sty.inputErr]} placeholder="Optional" placeholderTextColor="#94A3B8" value={caMobile} onChangeText={t => { setCaMobile(sanitizeMobile(t)); setErr(e => ({...e, caMobile: ''})); }} keyboardType="phone-pad" maxLength={10} /></View>
+            <View style={sty.iGroup}><Text style={sty.iLabel}>Message</Text><TextInput style={[sty.input, sty.tArea]} placeholder="Hi, please find attached..." placeholderTextColor="#94A3B8" value={msg} onChangeText={setMsg} multiline maxLength={500} /></View>
             <TouchableOpacity style={bs.saveCaRow} onPress={() => setSaveCA(!saveCA)}><View style={[bs.chk, saveCA && bs.chkA]}>{saveCA && <Ionicons name="checkmark" size={14} color="#fff" />}</View><Text style={bs.saveCaT}>Save CA details</Text></TouchableOpacity>
           </>)}
 
@@ -906,12 +895,12 @@ const BundleShareModal: React.FC<{ visible: boolean; onClose: () => void; savedC
           </>)}
         </ScrollView>
 
-        <View style={st.mActions}>
-          <TouchableOpacity style={st.cancelBtn} onPress={back} disabled={sending}><Text style={st.cancelBtnT}>{step==='select'?'Cancel':'Back'}</Text></TouchableOpacity>
+        <View style={sty.mActions}>
+          <TouchableOpacity style={sty.cancelBtn} onPress={back} disabled={sending}><Text style={sty.cancelBtnT}>{step==='select'?'Cancel':'Back'}</Text></TouchableOpacity>
           {step==='confirm' ? (
-            <TouchableOpacity style={[bs.sendBtn, sending && st.disabled]} onPress={send} disabled={sending}>{sending ? <ActivityIndicator size="small" color="#fff" /> : <><Ionicons name="send" size={18} color="#fff" /><Text style={bs.sendBtnT}>Send</Text></>}</TouchableOpacity>
+            <TouchableOpacity style={[bs.sendBtn, sending && sty.disabled]} onPress={send} disabled={sending}>{sending ? <ActivityIndicator size="small" color="#fff" /> : <><Ionicons name="send" size={18} color="#fff" /><Text style={bs.sendBtnT}>Send</Text></>}</TouchableOpacity>
           ) : (
-            <TouchableOpacity style={st.applyBtn} onPress={next}><Text style={st.applyBtnT}>Next →</Text></TouchableOpacity>
+            <TouchableOpacity style={sty.applyBtn} onPress={next}><Text style={sty.applyBtnT}>Next →</Text></TouchableOpacity>
           )}
         </View>
       </View></View>
@@ -931,32 +920,25 @@ const ReportViewModal: React.FC<{ visible: boolean; onClose: () => void; reportT
   if (!reportType) return null;
   return (<>
     <Modal visible={visible} animationType="slide">
-      <View style={[st.rvContainer, { paddingTop: insets.top }]}>
-        <View style={st.rvHeader}>
-          <TouchableOpacity onPress={onClose} style={st.backBtn}><Ionicons name="arrow-back" size={24} color="#1E293B" /></TouchableOpacity>
-          <View style={{ flex: 1 }}><Text style={st.rvTitle}>{reportType}</Text>{filter && <Text style={st.rvSub}>{getFilterText(filter)}</Text>}</View>
-          <TouchableOpacity style={st.hActBtn} onPress={() => setShowFlt(true)}><Ionicons name="funnel-outline" size={20} color="#6366F1" /></TouchableOpacity>
-          <TouchableOpacity style={st.hActBtn} onPress={onShare}><Ionicons name="share-outline" size={20} color="#6366F1" /></TouchableOpacity>
+      <View style={[sty.rvContainer, { paddingTop: insets.top }]}>
+        <View style={sty.rvHeader}>
+          <TouchableOpacity onPress={onClose} style={sty.backBtn}><Ionicons name="arrow-back" size={24} color="#1E293B" /></TouchableOpacity>
+          <View style={{ flex: 1 }}><Text style={sty.rvTitle}>{reportType}</Text>{filter && <Text style={sty.rvSub}>{getFilterText(filter)}</Text>}</View>
+          <TouchableOpacity style={sty.hActBtn} onPress={() => setShowFlt(true)}><Ionicons name="funnel-outline" size={20} color="#6366F1" /></TouchableOpacity>
+          <TouchableOpacity style={sty.hActBtn} onPress={onShare}><Ionicons name="share-outline" size={20} color="#6366F1" /></TouchableOpacity>
         </View>
-        {filter && (<TouchableOpacity style={st.fChip} onPress={() => setShowFlt(true)} activeOpacity={0.7}><Ionicons name="calendar" size={14} color="#6366F1" /><Text style={st.fChipT}>{getFilterText(filter)}</Text><View style={st.fChipBadge}><Text style={st.fChipBadgeT}>{FILTER_LABELS[filter.mode]}</Text></View><Ionicons name="chevron-down" size={14} color="#94A3B8" /></TouchableOpacity>)}
-        <ScrollView style={st.rvContent} contentContainerStyle={st.rvContentInner} showsVerticalScrollIndicator={false}>{els.map((el, i) => <REl key={i} el={el} />)}<View style={{ height: 20 }} /></ScrollView>
-        <View style={[st.rvFooter, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          <TouchableOpacity style={st.expBtn} onPress={() => doExport('PDF')} disabled={exp}>{exp ? <ActivityIndicator size="small" color="#fff" /> : <><Ionicons name="document-text" size={16} color="#fff" /><Text style={st.expBtnT}>PDF</Text></>}</TouchableOpacity>
-          <TouchableOpacity style={[st.expBtn, st.expBtnAlt]} onPress={() => doExport('Excel')} disabled={exp}><Ionicons name="grid" size={16} color="#6366F1" /><Text style={[st.expBtnT, st.expBtnTAlt]}>Excel</Text></TouchableOpacity>
-          <TouchableOpacity style={[st.expBtn, st.expBtnShare]} onPress={onShare}><Ionicons name="share-outline" size={16} color="#10B981" /><Text style={[st.expBtnT, st.expBtnTShare]}>Share</Text></TouchableOpacity>
+        {filter && (<TouchableOpacity style={sty.fChip} onPress={() => setShowFlt(true)} activeOpacity={0.7}><Ionicons name="calendar" size={14} color="#6366F1" /><Text style={sty.fChipT}>{getFilterText(filter)}</Text><View style={sty.fChipBadge}><Text style={sty.fChipBadgeT}>{FILTER_LABELS[filter.mode]}</Text></View><Ionicons name="chevron-down" size={14} color="#94A3B8" /></TouchableOpacity>)}
+        <ScrollView style={sty.rvContent} contentContainerStyle={sty.rvContentInner} showsVerticalScrollIndicator={false}>{els.map((el, i) => <REl key={i} el={el} />)}<View style={{ height: 20 }} /></ScrollView>
+        <View style={[sty.rvFooter, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <TouchableOpacity style={sty.expBtn} onPress={() => doExport('PDF')} disabled={exp}>{exp ? <ActivityIndicator size="small" color="#fff" /> : <><Ionicons name="document-text" size={16} color="#fff" /><Text style={sty.expBtnT}>PDF</Text></>}</TouchableOpacity>
+          <TouchableOpacity style={[sty.expBtn, sty.expBtnAlt]} onPress={() => doExport('Excel')} disabled={exp}><Ionicons name="grid" size={16} color="#6366F1" /><Text style={[sty.expBtnT, sty.expBtnTAlt]}>Excel</Text></TouchableOpacity>
+          <TouchableOpacity style={[sty.expBtn, sty.expBtnShare]} onPress={onShare}><Ionicons name="share-outline" size={16} color="#10B981" /><Text style={[sty.expBtnT, sty.expBtnTShare]}>Share</Text></TouchableOpacity>
         </View>
       </View>
     </Modal>
     {showFlt && reportType && filter && <FilterPicker visible={showFlt} onClose={() => setShowFlt(false)} reportType={reportType as ReportType} currentFilter={filter} onApply={f => { onFilterChange(f); setShowFlt(false); }} />}
   </>);
 });
-
-// ══════════════════════════════════════
-// END OF PART 2 — Continue with Part 3
-// ══════════════════════════════════════
-// ══════════════════════════════════════
-// PART 3 of 3 — Paste after Part 2
-// ══════════════════════════════════════
 
 // ════════════════════════════════════════
 //  ANIMATED CARD & SECTION HEADER
@@ -967,15 +949,15 @@ const ReportCard: React.FC<{ item: ReportDefinition; index: number; onPress: () 
   const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => { slide.setValue(ANIM.SLIDE_INIT); fade.setValue(0); const t = setTimeout(() => { Animated.parallel([Animated.spring(slide, { toValue: 0, tension: ANIM.TENSION, friction: ANIM.FRICTION, useNativeDriver: true }), Animated.timing(fade, { toValue: 1, duration: ANIM.FADE_DUR, useNativeDriver: true })]).start(); }, index * ANIM.CARD_DELAY); return () => clearTimeout(t); }, [animKey, index, slide, fade]);
   return (
-    <Animated.View style={[st.rCard, { opacity: fade, transform: [{ translateX: slide }] }]}>
-      <TouchableOpacity style={st.rCardTouch} onPress={onPress} activeOpacity={0.7}>
-        <View style={[st.rIcon, { backgroundColor: item.color + '15' }]}><MaterialCommunityIcons name={item.icon as any} size={24} color={item.color} /></View>
-        <View style={st.rCardContent}>
-          <Text style={st.rTitle}>{item.title}</Text>
-          <Text style={st.rDesc} numberOfLines={1}>{item.description}</Text>
-          <View style={st.rMeta}><View style={[st.rFBadge, { backgroundColor: item.color + '15' }]}><Text style={[st.rFBadgeT, { color: item.color }]}>{FILTER_LABELS[item.filterMode]}</Text></View><Text style={st.rFiled}>{item.filedBy}</Text></View>
+    <Animated.View style={[sty.rCard, { opacity: fade, transform: [{ translateX: slide }] }]}>
+      <TouchableOpacity style={sty.rCardTouch} onPress={onPress} activeOpacity={0.7}>
+        <View style={[sty.rIcon, { backgroundColor: item.color + '15' }]}><MaterialCommunityIcons name={item.icon as any} size={24} color={item.color} /></View>
+        <View style={sty.rCardContent}>
+          <Text style={sty.rTitle}>{item.title}</Text>
+          <Text style={sty.rDesc} numberOfLines={1}>{item.description}</Text>
+          <View style={sty.rMeta}><View style={[sty.rFBadge, { backgroundColor: item.color + '15' }]}><Text style={[sty.rFBadgeT, { color: item.color }]}>{FILTER_LABELS[item.filterMode]}</Text></View><Text style={sty.rFiled}>{item.filedBy}</Text></View>
         </View>
-        <View style={st.rArrow}><Ionicons name="chevron-forward" size={16} color="#94A3B8" /></View>
+        <View style={sty.rArrow}><Ionicons name="chevron-forward" size={16} color="#94A3B8" /></View>
       </TouchableOpacity>
     </Animated.View>
   );
@@ -984,7 +966,7 @@ const ReportCard: React.FC<{ item: ReportDefinition; index: number; onPress: () 
 const SecHeader: React.FC<{ title: string; sub?: string; animKey: number; delay: number }> = React.memo(({ title, sub, animKey, delay }) => {
   const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => { fade.setValue(0); const t = setTimeout(() => { Animated.timing(fade, { toValue: 1, duration: ANIM.SECTION_DUR, useNativeDriver: true }).start(); }, delay); return () => clearTimeout(t); }, [animKey, delay, fade]);
-  return (<Animated.View style={[st.secHeader, { opacity: fade }]}><Text style={st.secHeaderT}>{title}</Text>{sub && <Text style={st.secHeaderS}>{sub}</Text>}</Animated.View>);
+  return (<Animated.View style={[sty.secHeader, { opacity: fade }]}><Text style={sty.secHeaderT}>{title}</Text>{sub && <Text style={sty.secHeaderS}>{sub}</Text>}</Animated.View>);
 });
 
 // ════════════════════════════════════════
@@ -1022,21 +1004,52 @@ export default function ReportsScreen() {
     catch { Alert.alert('Error', 'Failed'); } finally { dispatch({ type: 'SET_SHARE_LOADING', p: false }); }
   }, [state.currentReportType]);
 
-  return (
-    <View style={[st.container, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
-      <Header title="Reports" leftIcon="menu" onLeftPress={() => (nav as any).openDrawer?.()} />
+  const totalReports = gstReports.length + finReports.length;
 
-      <ScrollView style={st.scroll} contentContainerStyle={st.scrollInner} refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={onRefresh} tintColor="#6366F1" colors={['#6366F1']} />} showsVerticalScrollIndicator={false}>
+  const handleBackPress = () => {
+    if (nav.canGoBack()) {
+      nav.goBack();
+    } else {
+      try { (nav as any).openDrawer?.(); } catch {}
+    }
+  };
+
+  const renderHeader = () => (
+    <View>
+      <View style={sty.pageTitleSection}>
+        <Text style={sty.pageTitle}>Reports</Text>
+        <Text style={sty.pageSubtitle}>
+          {totalReports} reports • {gstReports.length} GST • {finReports.length} financial
+        </Text>
+      </View>
+    </View>
+  );
+   return (
+    <View style={[sty.container, { paddingTop: 0}]}>
+      <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
+
+      <Header
+       
+      />
+
+      <ScrollView
+        style={sty.scroll}
+        contentContainerStyle={sty.scrollInner}
+        refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={onRefresh} tintColor="#6366F1" colors={['#6366F1']} />}
+        showsVerticalScrollIndicator={false}
+      >
+        {renderHeader()}
+
+
         {/* Share to CA */}
-        <TouchableOpacity style={st.caBtn} onPress={() => dispatch({ type: 'TOGGLE_BUNDLE', p: true })} activeOpacity={0.7}>
-          <View style={st.caBtnIcon}><Ionicons name="paper-plane" size={22} color="#fff" /></View>
-          <View style={st.caBtnContent}><Text style={st.caBtnTitle}>Share Reports to CA</Text><Text style={st.caBtnSub}>Send multiple reports as PDF bundle</Text></View>
+        <TouchableOpacity style={sty.caBtn} onPress={() => dispatch({ type: 'TOGGLE_BUNDLE', p: true })} activeOpacity={0.7}>
+          <View style={sty.caBtnIcon}><Ionicons name="paper-plane" size={22} color="#fff" /></View>
+          <View style={sty.caBtnContent}><Text style={sty.caBtnTitle}>Share Reports to CA</Text><Text style={sty.caBtnSub}>Send multiple reports as PDF bundle</Text></View>
           <Ionicons name="chevron-forward" size={20} color="#6366F1" />
         </TouchableOpacity>
 
         {/* Info */}
-        <View style={st.infoBanner}><Ionicons name="information-circle" size={16} color="#6366F1" /><Text style={st.infoT}>Each report has its own filter — Monthly, Yearly, or Date Range</Text></View>
+        <View style={sty.infoBanner}><Ionicons name="information-circle" size={16} color="#6366F1" /><Text style={sty.infoT}>Each report has its own filter — Monthly, Yearly, or Date Range</Text></View>
 
         <SecHeader title="GST Reports" sub="Tax filing & compliance" animKey={state.animationKey} delay={0} />
         {gstReports.map((r, i) => <ReportCard key={r.type} item={r} index={i} onPress={() => onReport(r)} animKey={state.animationKey} />)}
@@ -1140,12 +1153,37 @@ const bs = StyleSheet.create({
 });
 
 // ════════════════════════════════════════
-//  MAIN STYLES
+//  MAIN STYLES (renamed to sty)
 // ════════════════════════════════════════
 
-const st = StyleSheet.create({
+const sty = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8FAFC' },
-  scroll: { flex: 1 }, scrollInner: { paddingHorizontal: 16, paddingTop: 4 },
+  scroll: { flex: 1 },
+  scrollInner: { paddingHorizontal: 16},
+
+  // Header row with icons
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: 8,
+    paddingBottom: 4,
+    gap: 6,
+  },
+  iconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#F9FAFB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+  },
+
+  // Page title section
+  pageTitleSection: { paddingTop: 8, paddingBottom: 4 },
+  pageTitle: { fontSize: 24, fontWeight: '800', color: '#1E293B', letterSpacing: -0.4 },
+  pageSubtitle: { fontSize: 13, color: '#64748B', marginTop: 4 },
 
   // CA Button
   caBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 16, padding: 16, marginTop: 12, marginBottom: 4, shadowColor: '#6366F1', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 8, elevation: 4, borderWidth: 1, borderColor: '#E0E7FF' },

@@ -14,7 +14,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { Header } from '../components/common/Header';
 import { Button } from '../components/common/Button';
 import { colors } from '../theme/colors';
@@ -25,6 +25,9 @@ import type { RootStackParamList } from '../types';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+
+// ✅ Wrap FlatList for native-driver scroll animation
+const AnimatedFlatList = Animated.createAnimatedComponent(FlatList);
 
 export interface Sale {
   id: string;
@@ -75,7 +78,10 @@ export const getSales = (): Sale[] => {
 };
 
 const formatCurrency = (amount: number): string => {
-  return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `₹${amount.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 };
 
 const formatDate = (dateString: string): string => {
@@ -96,7 +102,7 @@ const SaleCard: React.FC<{
   onDelete: () => void;
   index: number;
   scrollY: Animated.Value;
-}> = ({ sale, onPress, onDelete, index, scrollY }) => {
+}> = ({ sale, onPress, onDelete, index }) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const deleteAnim = useRef(new Animated.Value(1)).current;
   const entranceAnim = useRef(new Animated.Value(0)).current;
@@ -190,7 +196,7 @@ const SaleCard: React.FC<{
         useNativeDriver: false,
       }).start();
     }
-  }, [paidPercentage, sale.status]);
+  }, [paidPercentage, sale.status, index, progressWidth]);
 
   return (
     <AnimatedTouchable
@@ -328,8 +334,18 @@ const SaleCard: React.FC<{
             </Text>
           )}
         </View>
-        <View style={[styles.saleStatus, { backgroundColor: statusInfo.bg }]}>
-          <Text style={[styles.saleStatusText, { color: statusInfo.text }]}>
+        <View
+          style={[
+            styles.saleStatus,
+            { backgroundColor: statusInfo.bg },
+          ]}
+        >
+          <Text
+            style={[
+              styles.saleStatusText,
+              { color: statusInfo.text },
+            ]}
+          >
             {statusInfo.label}
           </Text>
         </View>
@@ -343,12 +359,14 @@ export const SalesListScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const [sales, setSales] = useState<Sale[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [listKey, setListKey] = useState(0); // forces re-mount for re-animation
+  const [listKey, setListKey] = useState(0);
 
   // Screen-level entrance animations
   const headerAnim = useRef(new Animated.Value(0)).current;
   const titleOpacity = useRef(new Animated.Value(0)).current;
   const titleSlideY = useRef(new Animated.Value(30)).current;
+  const quickActionsAnim = useRef(new Animated.Value(0)).current;
+  const quickActionsSlideY = useRef(new Animated.Value(30)).current;
   const stat1Anim = useRef(new Animated.Value(0)).current;
   const stat1SlideY = useRef(new Animated.Value(40)).current;
   const stat2Anim = useRef(new Animated.Value(0)).current;
@@ -363,10 +381,11 @@ export const SalesListScreen: React.FC = () => {
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const runEntranceAnimations = useCallback(() => {
-    // Reset all animations
     headerAnim.setValue(0);
     titleOpacity.setValue(0);
     titleSlideY.setValue(30);
+    quickActionsAnim.setValue(0);
+    quickActionsSlideY.setValue(30);
     stat1Anim.setValue(0);
     stat1SlideY.setValue(40);
     stat2Anim.setValue(0);
@@ -379,9 +398,8 @@ export const SalesListScreen: React.FC = () => {
     emptyBounce.setValue(0);
     fabAnim.setValue(0);
 
-    // Staggered entrance sequence
     Animated.stagger(100, [
-      // 1. Header fade
+      // 1. Header
       Animated.timing(headerAnim, {
         toValue: 1,
         duration: 400,
@@ -405,7 +423,23 @@ export const SalesListScreen: React.FC = () => {
         }),
       ]),
 
-      // 3. First stat row - left card
+      // 3. Quick Actions (NEW)
+      Animated.parallel([
+        Animated.timing(quickActionsAnim, {
+          toValue: 1,
+          duration: 450,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(quickActionsSlideY, {
+          toValue: 0,
+          friction: 7,
+          tension: 70,
+          useNativeDriver: true,
+        }),
+      ]),
+
+      // 4. Stat 1
       Animated.parallel([
         Animated.timing(stat1Anim, {
           toValue: 1,
@@ -421,7 +455,7 @@ export const SalesListScreen: React.FC = () => {
         }),
       ]),
 
-      // 4. First stat row - right card
+      // 5. Stat 2
       Animated.parallel([
         Animated.timing(stat2Anim, {
           toValue: 1,
@@ -437,7 +471,7 @@ export const SalesListScreen: React.FC = () => {
         }),
       ]),
 
-      // 5. Secondary stats row
+      // 6. Secondary stats
       Animated.parallel([
         Animated.timing(secondaryStatAnim, {
           toValue: 1,
@@ -453,7 +487,7 @@ export const SalesListScreen: React.FC = () => {
         }),
       ]),
 
-      // 6. List / Empty state
+      // 7. List / Empty
       Animated.parallel([
         Animated.timing(listAnim, {
           toValue: 1,
@@ -475,7 +509,6 @@ export const SalesListScreen: React.FC = () => {
         }),
       ]),
     ]).start(() => {
-      // Floating bounce for empty state icon
       if (sales.length === 0) {
         Animated.loop(
           Animated.sequence([
@@ -496,7 +529,6 @@ export const SalesListScreen: React.FC = () => {
       }
     });
 
-    // FAB entrance with bounce
     Animated.spring(fabAnim, {
       toValue: 1,
       delay: 800,
@@ -506,23 +538,20 @@ export const SalesListScreen: React.FC = () => {
     }).start();
   }, [sales.length]);
 
-  // Load sales when screen focuses & trigger animations
   useFocusEffect(
     useCallback(() => {
       loadSales();
-      setListKey(prev => prev + 1); // force list items to re-mount
-      // Small delay to let state update before animating
+      setListKey(prev => prev + 1);
       const timer = setTimeout(() => {
         runEntranceAnimations();
       }, 50);
       return () => clearTimeout(timer);
-    }, [])
+    }, [runEntranceAnimations])
   );
 
-  // Re-run entrance when sales changes (after load)
   useEffect(() => {
     runEntranceAnimations();
-  }, [sales.length]);
+  }, [sales.length, runEntranceAnimations]);
 
   const loadSales = () => {
     setSales([...getSales()]);
@@ -540,6 +569,18 @@ export const SalesListScreen: React.FC = () => {
 
   const handleNewInvoice = () => {
     navigation.navigate('NewInvoice' as never);
+  };
+
+  const handleQuotations = () => {
+    navigation.navigate('QuotationList' as never);
+  };
+
+  const handleNewQuotation = () => {
+    navigation.navigate('NewQuotation' as never);
+  };
+
+  const handlePurchaseList = () => {
+    navigation.navigate('PurchaseList' as never);
   };
 
   const handleViewSale = (sale: Sale) => {
@@ -597,7 +638,6 @@ export const SalesListScreen: React.FC = () => {
     totalPending: sales.reduce((sum, s) => sum + s.balance, 0),
   };
 
-  // Animated counter for stat values
   const AnimatedStatValue: React.FC<{
     value: number;
     isCurrency?: boolean;
@@ -622,7 +662,7 @@ export const SalesListScreen: React.FC = () => {
       });
 
       return () => animValue.removeListener(listener);
-    }, [value]);
+    }, [value, animValue]);
 
     return (
       <Text style={[styles.statValue, { color, fontSize }]}>
@@ -631,11 +671,54 @@ export const SalesListScreen: React.FC = () => {
     );
   };
 
+  const QuickActionButton: React.FC<{
+    icon: React.ReactNode;
+    label: string;
+    sublabel: string;
+    onPress: () => void;
+    bgColor: string;
+    iconBgColor: string;
+  }> = ({ icon, label, sublabel, onPress, bgColor, iconBgColor }) => {
+    const btnScale = useRef(new Animated.Value(1)).current;
+
+    return (
+      <Animated.View style={{ flex: 1, transform: [{ scale: btnScale }] }}>
+        <TouchableOpacity
+          style={[styles.quickActionBtn, { backgroundColor: bgColor }]}
+          onPress={onPress}
+          onPressIn={() =>
+            Animated.spring(btnScale, {
+              toValue: 0.95,
+              friction: 8,
+              tension: 200,
+              useNativeDriver: true,
+            }).start()
+          }
+          onPressOut={() =>
+            Animated.spring(btnScale, {
+              toValue: 1,
+              friction: 5,
+              tension: 150,
+              useNativeDriver: true,
+            }).start()
+          }
+          activeOpacity={1}
+        >
+          <View style={[styles.quickActionIcon, { backgroundColor: iconBgColor }]}>
+            {icon}
+          </View>
+          <Text style={styles.quickActionLabel}>{label}</Text>
+          <Text style={styles.quickActionSublabel}>{sublabel}</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      {/* Animated Header */}
+      {/* Header */}
       <Animated.View
         style={{
           opacity: headerAnim,
@@ -665,117 +748,207 @@ export const SalesListScreen: React.FC = () => {
         />
       </Animated.View>
 
-      <View style={styles.content}>
-        {/* Animated Page Title */}
-        <Animated.View
-          style={[
-            styles.pageTitleSection,
-            {
-              opacity: titleOpacity,
-              transform: [{ translateY: titleSlideY }],
-            },
-          ]}
-        >
-          <Text style={styles.pageTitle}>Sales History</Text>
-          <Text style={styles.pageSubtitle}>
-            {sales.length} invoice{sales.length !== 1 ? 's' : ''} recorded
-          </Text>
-        </Animated.View>
-
-        {/* Animated Stats Row 1 */}
-        <View style={styles.statsRow}>
-          <Animated.View
-            style={[
-              styles.statCard,
-              {
-                opacity: stat1Anim,
-                transform: [
-                  { translateY: stat1SlideY },
-                  {
-                    scale: stat1Anim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.9, 1],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <View style={styles.statIconContainer}>
-              <MaterialCommunityIcons
-                name="receipt-text"
-                size={24}
-                color="#4F46E5"
-              />
-            </View>
-            <View style={styles.statInfo}>
-              <AnimatedStatValue value={stats.total} />
-              <Text style={styles.statLabel}>Total Invoices</Text>
-            </View>
-          </Animated.View>
-
-          <Animated.View
-            style={[
-              styles.statCard,
-              {
-                opacity: stat2Anim,
-                transform: [
-                  { translateY: stat2SlideY },
-                  {
-                    scale: stat2Anim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.9, 1],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <View
+      <AnimatedFlatList
+        key={listKey}
+        data={sales}
+        keyExtractor={item => item.id}
+        ListHeaderComponent={
+          <View style={styles.content}>
+            {/* Page Title */}
+            <Animated.View
               style={[
-                styles.statIconContainer,
-                { backgroundColor: '#ECFDF5' },
+                styles.pageTitleSection,
+                {
+                  opacity: titleOpacity,
+                  transform: [{ translateY: titleSlideY }],
+                },
               ]}
             >
-              <Ionicons name="cash" size={24} color="#10B981" />
-            </View>
-            <View style={styles.statInfo}>
-              <AnimatedStatValue value={stats.totalAmount} isCurrency />
-              <Text style={styles.statLabel}>Total Sales</Text>
-            </View>
-          </Animated.View>
-        </View>
+              <Text style={styles.pageTitle}>Sales & Billing</Text>
+              <Text style={styles.pageSubtitle}>
+                {sales.length} invoice{sales.length !== 1 ? 's' : ''} recorded
+              </Text>
+            </Animated.View>
 
-        {/* Animated Stats Row 2 */}
-        <Animated.View
-          style={[
-            styles.statsRow,
-            {
-              opacity: secondaryStatAnim,
-              transform: [{ translateY: secondaryStatSlideY }],
-            },
-          ]}
-        >
-          <View style={[styles.statCard, styles.smallStatCard]}>
-            <AnimatedStatValue
-              value={stats.totalCollected}
-              isCurrency
-              color="#10B981"
-            />
-            <Text style={styles.statLabel}>Collected</Text>
-          </View>
-          <View style={[styles.statCard, styles.smallStatCard]}>
-            <AnimatedStatValue
-              value={stats.totalPending}
-              isCurrency
-              color="#F59E0B"
-            />
-            <Text style={styles.statLabel}>Pending</Text>
-          </View>
-        </Animated.View>
+            {/* Quick Actions Row */}
+            <Animated.View
+              style={[
+                styles.quickActionsContainer,
+                {
+                  opacity: quickActionsAnim,
+                  transform: [{ translateY: quickActionsSlideY }],
+                },
+              ]}
+            >
+              <Text style={styles.quickActionsTitle}>Quick Actions</Text>
+              <View style={styles.quickActionsRow}>
+                <QuickActionButton
+                  icon={<Feather name="file-plus" size={20} color="#4F46E5" />}
+                  label="New Invoice"
+                  sublabel="Create sale"
+                  onPress={handleNewInvoice}
+                  bgColor="#EEF2FF"
+                  iconBgColor="#FFFFFF"
+                />
+                <QuickActionButton
+                  icon={
+                    <MaterialCommunityIcons
+                      name="file-document-edit-outline"
+                      size={20}
+                      color="#8B5CF6"
+                    />
+                  }
+                  label="Quotations"
+                  sublabel="View all"
+                  onPress={handleQuotations}
+                  bgColor="#F5F3FF"
+                  iconBgColor="#FFFFFF"
+                />
+                <QuickActionButton
+                  icon={<Feather name="file-text" size={20} color="#059669" />}
+                  label="New Quote"
+                  sublabel="Send proposal"
+                  onPress={handleNewQuotation}
+                  bgColor="#ECFDF5"
+                  iconBgColor="#FFFFFF"
+                />
+                <QuickActionButton
+                  icon={
+                    <MaterialCommunityIcons
+                      name="cart-outline"
+                      size={20}
+                      color="#D97706"
+                    />
+                  }
+                  label="Purchases"
+                  sublabel="View list"
+                  onPress={handlePurchaseList}
+                  bgColor="#FFFBEB"
+                  iconBgColor="#FFFFFF"
+                />
+              </View>
+            </Animated.View>
 
-        {/* Sales List or Empty State */}
-        {sales.length === 0 ? (
+            {/* Stats Row 1 */}
+            <View style={styles.statsRow}>
+              <Animated.View
+                style={[
+                  styles.statCard,
+                  {
+                    opacity: stat1Anim,
+                    transform: [
+                      { translateY: stat1SlideY },
+                      {
+                        scale: stat1Anim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.9, 1],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <View style={styles.statIconContainer}>
+                  <MaterialCommunityIcons
+                    name="receipt-text"
+                    size={24}
+                    color="#4F46E5"
+                  />
+                </View>
+                <View style={styles.statInfo}>
+                  <AnimatedStatValue value={stats.total} />
+                  <Text style={styles.statLabel}>Total Invoices</Text>
+                </View>
+              </Animated.View>
+
+              <Animated.View
+                style={[
+                  styles.statCard,
+                  {
+                    opacity: stat2Anim,
+                    transform: [
+                      { translateY: stat2SlideY },
+                      {
+                        scale: stat2Anim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.9, 1],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.statIconContainer,
+                    { backgroundColor: '#ECFDF5' },
+                  ]}
+                >
+                  <Ionicons name="cash" size={24} color="#10B981" />
+                </View>
+                <View style={styles.statInfo}>
+                  <AnimatedStatValue value={stats.totalAmount} isCurrency />
+                  <Text style={styles.statLabel}>Total Sales</Text>
+                </View>
+              </Animated.View>
+            </View>
+
+            {/* Stats Row 2 */}
+            <Animated.View
+              style={[
+                styles.statsRow,
+                {
+                  opacity: secondaryStatAnim,
+                  transform: [{ translateY: secondaryStatSlideY }],
+                },
+              ]}
+            >
+              <View style={[styles.statCard, styles.smallStatCard]}>
+                <AnimatedStatValue
+                  value={stats.totalCollected}
+                  isCurrency
+                  color="#10B981"
+                />
+                <Text style={styles.statLabel}>Collected</Text>
+              </View>
+              <View style={[styles.statCard, styles.smallStatCard]}>
+                <AnimatedStatValue
+                  value={stats.totalPending}
+                  isCurrency
+                  color="#F59E0B"
+                />
+                <Text style={styles.statLabel}>Pending</Text>
+              </View>
+            </Animated.View>
+
+            {/* Section Title for Invoices */}
+            {sales.length > 0 && (
+              <Animated.View
+                style={[
+                  styles.sectionTitleRow,
+                  { opacity: listAnim },
+                ]}
+              >
+                <Text style={styles.sectionTitle}>Recent Invoices</Text>
+                <Text style={styles.sectionCount}>{sales.length}</Text>
+              </Animated.View>
+            )}
+          </View>
+        }
+        renderItem={({ item, index }) => (
+          <View style={{ paddingHorizontal: spacing.base }}>
+            <SaleCard
+              sale={item}
+              onPress={() => handleViewSale(item)}
+              onDelete={() =>
+                handleDeleteSale(item.id, item.invoiceNumber)
+              }
+              index={index}
+              scrollY={scrollY}
+            />
+          </View>
+        )}
+        ListEmptyComponent={
           <Animated.View
             style={[
               styles.emptyState,
@@ -815,72 +988,72 @@ export const SalesListScreen: React.FC = () => {
                 ],
               }}
             >
-              <Button
-                title="Create Invoice"
-                onPress={handleNewInvoice}
-                variant="primary"
-                style={styles.emptyButton}
-              />
+              <View style={styles.emptyButtonsRow}>
+                <Button
+                  title="Create Invoice"
+                  onPress={handleNewInvoice}
+                  variant="primary"
+                  style={styles.emptyButton}
+                />
+                <TouchableOpacity
+                  style={styles.emptyQuotationBtn}
+                  onPress={handleQuotations}
+                  activeOpacity={0.7}
+                >
+                  <MaterialCommunityIcons
+                    name="file-document-edit-outline"
+                    size={18}
+                    color="#4F46E5"
+                  />
+                  <Text style={styles.emptyQuotationBtnText}>
+                    View Quotations
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </Animated.View>
           </Animated.View>
-        ) : (
-          <Animated.View style={{ flex: 1, opacity: listAnim }}>
-            <FlatList
-              key={listKey}
-              data={sales}
-              keyExtractor={item => item.id}
-              renderItem={({ item, index }) => (
-                <SaleCard
-                  sale={item}
-                  onPress={() => handleViewSale(item)}
-                  onDelete={() =>
-                    handleDeleteSale(item.id, item.invoiceNumber)
-                  }
-                  index={index}
-                  scrollY={scrollY}
-                />
-              )}
-              contentContainerStyle={styles.listContent}
-              showsVerticalScrollIndicator={false}
-              onScroll={Animated.event(
-                [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-                { useNativeDriver: true }
-              )}
-              scrollEventThrottle={16}
-              refreshControl={
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={onRefresh}
-                  colors={['#4F46E5']}
-                  tintColor="#4F46E5"
-                />
-              }
-            />
-          </Animated.View>
+        }
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        // ✅ now valid: AnimatedFlatList + useNativeDriver: true
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: true }
         )}
-      </View>
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#4F46E5']}
+            tintColor="#4F46E5"
+          />
+        }
+      />
 
-      {/* Animated FAB */}
+      {/* Multi-action FAB */}
       {sales.length > 0 && (
         <Animated.View
           style={[
-            styles.fab,
+            styles.fabContainer,
             {
-              transform: [
-                {
-                  scale: fabAnim,
-                },
-                {
-                  rotate: fabAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: ['180deg', '0deg'],
-                  }),
-                },
-              ],
+              transform: [{ scale: fabAnim }],
               opacity: fabAnim,
             },
           ]}
         >
+          <TouchableOpacity
+            style={styles.fabSecondary}
+            onPress={handleQuotations}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons
+              name="file-document-edit-outline"
+              size={22}
+              color="#4F46E5"
+            />
+          </TouchableOpacity>
+
           <TouchableOpacity
             style={styles.fabButton}
             onPress={handleNewInvoice}
@@ -900,13 +1073,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   content: {
-    flex: 1,
     paddingHorizontal: spacing.base,
   },
 
   // Page Title
   pageTitleSection: {
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
     paddingTop: spacing.sm,
   },
   pageTitle: {
@@ -920,6 +1092,74 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6B7280',
     fontWeight: '500',
+  },
+
+  // Quick Actions
+  quickActionsContainer: {
+    marginBottom: spacing.md,
+  },
+  quickActionsTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#374151',
+    marginBottom: spacing.sm,
+    letterSpacing: -0.2,
+  },
+  quickActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  quickActionBtn: {
+    borderRadius: 16,
+    padding: 12,
+    alignItems: 'center',
+    ...shadows.sm,
+  },
+  quickActionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+    ...shadows.sm,
+  },
+  quickActionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#111827',
+    textAlign: 'center',
+    marginBottom: 2,
+  },
+  quickActionSublabel: {
+    fontSize: 10,
+    color: '#6B7280',
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+
+  // Section Title
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#111827',
+    letterSpacing: -0.2,
+  },
+  sectionCount: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#6B7280',
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    overflow: 'hidden',
   },
 
   // Stats Cards
@@ -965,7 +1205,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // Sale List
+  // List
   listContent: {
     paddingBottom: 100,
   },
@@ -1132,6 +1372,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 60,
+    paddingHorizontal: spacing.base,
   },
   emptyIconBg: {
     width: 120,
@@ -1159,12 +1400,49 @@ const styles = StyleSheet.create({
   emptyButton: {
     minWidth: 180,
   },
+  emptyButtonsRow: {
+    alignItems: 'center',
+    gap: 12,
+  },
+  emptyQuotationBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#4F46E5',
+    backgroundColor: '#EEF2FF',
+  },
+  emptyQuotationBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#4F46E5',
+  },
 
-  // FAB
-  fab: {
+  // FAB container
+  fabContainer: {
     position: 'absolute',
     bottom: 30,
     right: 20,
+    alignItems: 'center',
+    gap: 12,
+  },
+  fabSecondary: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#EEF2FF',
   },
   fabButton: {
     width: 56,

@@ -36,7 +36,6 @@ import MLKitInvoiceScanner, {
 
 const { width: SW, height: SH } = Dimensions.get('window');
 
-// ─── Design Tokens ──────────────────────────────────────────────────
 const C = {
   primary: '#4F46E5',
   primaryLight: '#EEF2FF',
@@ -60,7 +59,6 @@ const C = {
 
 const R = { sm: 8, md: 12, lg: 16, xl: 20 };
 
-// ─── Helpers ────────────────────────────────────────────────────────
 const getImageMediaTypes = (): any => {
   const p: any = ImagePicker;
   if (p?.MediaType?.Image) return [p.MediaType.Image];
@@ -90,7 +88,6 @@ const nGstin = (g: string) => (g || '').replace(/\s+/g, '').toUpperCase();
 const nName = (s: string) =>
   (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-// ─── Pickers ────────────────────────────────────────────────────────
 const pickCamera = async (): Promise<string | null> => {
   const { status } = await ImagePicker.requestCameraPermissionsAsync();
   if (status !== 'granted') { Alert.alert('Permission Required', 'Camera access is needed.'); return null; }
@@ -105,7 +102,6 @@ const pickGallery = async (): Promise<string | null> => {
   return r.canceled || !r.assets?.[0] ? null : r.assets[0].uri;
 };
 
-// ─── Mock Data ──────────────────────────────────────────────────────
 const SUPPLIERS: Party[] = [
   { id: '1', name: 'Global Suppliers', type: 'supplier', gstin: '24AABCU9603R1ZO', balance: 15200, createdAt: '' },
   { id: '2', name: 'Prime Distributors', type: 'supplier', gstin: '27AABCU9603R1ZP', balance: 8500, createdAt: '' },
@@ -123,7 +119,6 @@ const ITEMS: Item[] = [
   { id: '6', name: 'Product F', unit: 'Kg', salePrice: 800, purchasePrice: 650, gstRate: 12, stock: 80, createdAt: '' },
 ];
 
-// ─── Matching ───────────────────────────────────────────────────────
 function matchSupplier(d: ScannedPOData): Party | null {
   if (d.gstin) {
     const g = nGstin(d.gstin);
@@ -380,10 +375,13 @@ interface FullScreenSelectProps {
   children: React.ReactNode;
   emptyText?: string;
   isEmpty?: boolean;
+  onCreateNew?: () => void;
+  createNewLabel?: string;
 }
 
 const FullScreenSelect: React.FC<FullScreenSelectProps> = ({
-  visible, onClose, title, searchPlaceholder, searchValue, onSearchChange, children, emptyText, isEmpty,
+  visible, onClose, title, searchPlaceholder, searchValue, onSearchChange,
+  children, emptyText, isEmpty, onCreateNew, createNewLabel,
 }) => {
   const slideAnim = useRef(new Animated.Value(SH)).current;
 
@@ -401,31 +399,34 @@ const FullScreenSelect: React.FC<FullScreenSelectProps> = ({
 
   return (
     <RNModal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={handleClose}>
-      <View style={fs.overlay}>
-        <TouchableOpacity style={fs.overlayBg} activeOpacity={1} onPress={handleClose} />
-        <Animated.View style={[fs.container, { transform: [{ translateY: slideAnim }] }]}>
-          <SafeAreaView style={fs.safeArea}>
-            {/* Handle */}
-            <View style={fs.handleWrap}>
-              <View style={fs.handle} />
+      <View style={fsS.overlay}>
+        <TouchableOpacity style={fsS.overlayBg} activeOpacity={1} onPress={handleClose} />
+        <Animated.View style={[fsS.container, { transform: [{ translateY: slideAnim }] }]}>
+          <SafeAreaView style={fsS.safeArea}>
+            <View style={fsS.handleWrap}>
+              <View style={fsS.handle} />
             </View>
 
-            {/* Header */}
-            <View style={fs.header}>
-              <View style={fs.headerLeft}>
-                <TouchableOpacity onPress={handleClose} style={fs.closeBtn} activeOpacity={0.7}>
+            <View style={fsS.header}>
+              <View style={fsS.headerLeft}>
+                <TouchableOpacity onPress={handleClose} style={fsS.closeBtn} activeOpacity={0.7}>
                   <Feather name="x" size={20} color={C.textPrimary} />
                 </TouchableOpacity>
-                <Text style={fs.headerTitle}>{title}</Text>
+                <Text style={fsS.headerTitle}>{title}</Text>
               </View>
+              {onCreateNew && (
+                <TouchableOpacity onPress={onCreateNew} style={fsS.createNewHeaderBtn} activeOpacity={0.7}>
+                  <Feather name="plus" size={15} color="#fff" />
+                  <Text style={fsS.createNewHeaderBtnText}>{createNewLabel || 'Create New'}</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
-            {/* Search */}
-            <View style={fs.searchContainer}>
-              <View style={fs.searchBar}>
+            <View style={fsS.searchContainer}>
+              <View style={fsS.searchBar}>
                 <Feather name="search" size={18} color={C.textTertiary} />
                 <TextInput
-                  style={fs.searchInput}
+                  style={fsS.searchInput}
                   value={searchValue}
                   onChangeText={onSearchChange}
                   placeholder={searchPlaceholder}
@@ -434,27 +435,32 @@ const FullScreenSelect: React.FC<FullScreenSelectProps> = ({
                   returnKeyType="search"
                 />
                 {searchValue.length > 0 && (
-                  <TouchableOpacity onPress={() => onSearchChange('')} style={fs.clearBtn} activeOpacity={0.7}>
+                  <TouchableOpacity onPress={() => onSearchChange('')} style={fsS.clearBtn} activeOpacity={0.7}>
                     <Feather name="x-circle" size={16} color={C.textTertiary} />
                   </TouchableOpacity>
                 )}
               </View>
             </View>
 
-            {/* Content */}
             <ScrollView
-              style={fs.list}
-              contentContainerStyle={fs.listContent}
+              style={fsS.list}
+              contentContainerStyle={fsS.listContent}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
               {isEmpty ? (
-                <View style={fs.emptyWrap}>
-                  <View style={fs.emptyIcon}>
+                <View style={fsS.emptyWrap}>
+                  <View style={fsS.emptyIcon}>
                     <Feather name="search" size={28} color={C.textTertiary} />
                   </View>
-                  <Text style={fs.emptyTitle}>No results found</Text>
-                  <Text style={fs.emptySub}>{emptyText || 'Try a different search term'}</Text>
+                  <Text style={fsS.emptyTitle}>No results found</Text>
+                  <Text style={fsS.emptySub}>{emptyText || 'Try a different search term'}</Text>
+                  {onCreateNew && (
+                    <TouchableOpacity onPress={onCreateNew} style={fsS.emptyCreateBtn} activeOpacity={0.7}>
+                      <Feather name="plus" size={16} color="#fff" />
+                      <Text style={fsS.emptyCreateBtnText}>{createNewLabel || 'Create New'}</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               ) : (
                 children
@@ -467,74 +473,47 @@ const FullScreenSelect: React.FC<FullScreenSelectProps> = ({
   );
 };
 
-const fs = StyleSheet.create({
+const fsS = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
-  overlayBg: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: C.overlay,
-  },
+  overlayBg: { ...StyleSheet.absoluteFillObject, backgroundColor: C.overlay },
   container: {
-    backgroundColor: C.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: SH * 0.88,
-    minHeight: SH * 0.6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 20,
+    backgroundColor: C.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    maxHeight: SH * 0.88, minHeight: SH * 0.6,
+    shadowColor: '#000', shadowOffset: { width: 0, height: -8 }, shadowOpacity: 0.12, shadowRadius: 24, elevation: 20,
   },
   safeArea: { flex: 1 },
   handleWrap: { alignItems: 'center', paddingTop: 10, paddingBottom: 4 },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: C.border },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: C.divider,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.divider,
   },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: C.bg,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  closeBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.bg, justifyContent: 'center', alignItems: 'center' },
   headerTitle: { fontSize: 18, fontWeight: '700', color: C.textPrimary, letterSpacing: -0.3 },
+  createNewHeaderBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: C.primary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: R.md,
+  },
+  createNewHeaderBtnText: { fontSize: 13, fontWeight: '600', color: '#fff' },
   searchContainer: { paddingHorizontal: 20, paddingVertical: 12 },
   searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: C.bg,
-    borderRadius: R.md,
-    paddingHorizontal: 14,
-    height: 48,
-    borderWidth: 1,
-    borderColor: C.borderLight,
-    gap: 10,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: C.bg, borderRadius: R.md,
+    paddingHorizontal: 14, height: 48, borderWidth: 1, borderColor: C.borderLight, gap: 10,
   },
   searchInput: { flex: 1, fontSize: 15, color: C.textPrimary, height: '100%' },
   clearBtn: { padding: 4 },
   list: { flex: 1 },
   listContent: { paddingHorizontal: 20, paddingBottom: 40 },
   emptyWrap: { alignItems: 'center', paddingVertical: 60 },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    backgroundColor: C.bg,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
+  emptyIcon: { width: 64, height: 64, borderRadius: 18, backgroundColor: C.bg, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
   emptyTitle: { fontSize: 16, fontWeight: '600', color: C.textPrimary, marginBottom: 4 },
-  emptySub: { fontSize: 13, color: C.textTertiary, textAlign: 'center' },
+  emptySub: { fontSize: 13, color: C.textTertiary, textAlign: 'center', marginBottom: 20 },
+  emptyCreateBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: C.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: R.md,
+  },
+  emptyCreateBtnText: { fontSize: 14, fontWeight: '600', color: '#fff' },
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -542,8 +521,8 @@ const fs = StyleSheet.create({
 // ═══════════════════════════════════════════════════════════════════
 export const PurchaseEntryScreen: React.FC<{
   navigation: any;
-  route?: { params?: { purchaseId?: string } };
-}> = ({ navigation }) => {
+  route?: { params?: { purchaseId?: string; selectedSupplier?: Party; selectedItem?: Item } };
+}> = ({ navigation, route }) => {
   const [purchaseNo, setPurchaseNo] = useState(genPurchaseNo);
   const [date, setDate] = useState(today);
   const [invoiceNo, setInvoiceNo] = useState('');
@@ -570,6 +549,47 @@ export const PurchaseEntryScreen: React.FC<{
   useEffect(() => {
     Animated.timing(headerFade, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   }, []);
+
+  // ── Handle data coming back from PartiesScreen / AddItemScreen ──
+  useEffect(() => {
+    if (route?.params?.selectedSupplier) {
+      const newSup = route.params.selectedSupplier;
+      setSupplier(newSup);
+      setShowSupplierModal(false);
+      // Clear param so it doesn't re-trigger
+      navigation.setParams({ selectedSupplier: undefined });
+    }
+  }, [route?.params?.selectedSupplier]);
+
+  useEffect(() => {
+    if (route?.params?.selectedItem) {
+      const newIt = route.params.selectedItem;
+      // Check if already added
+      const alreadyExists = items.some((pi) => pi.itemId === newIt.id);
+      if (!alreadyExists) {
+        const invoiceItem: InvoiceItem = {
+          id: `m-${Date.now()}`,
+          itemId: newIt.id,
+          itemName: newIt.name,
+          quantity: 1,
+          unit: newIt.unit,
+          rate: newIt.purchasePrice,
+          discount: 0,
+          discountType: 'amount',
+          gstRate: newIt.gstRate,
+          cgst: isInter ? 0 : (newIt.purchasePrice * newIt.gstRate) / 200,
+          sgst: isInter ? 0 : (newIt.purchasePrice * newIt.gstRate) / 200,
+          igst: isInter ? (newIt.purchasePrice * newIt.gstRate) / 100 : 0,
+          total: newIt.purchasePrice,
+          taxableAmount: newIt.purchasePrice,
+        };
+        setItems((prev) => [...prev, invoiceItem]);
+        setEditId(invoiceItem.id);
+      }
+      setShowItemModal(false);
+      navigation.setParams({ selectedItem: undefined });
+    }
+  }, [route?.params?.selectedItem]);
 
   // ── Scan ────────────────────────────────────────────────────
   const processPO = useCallback(async (uri: string) => {
@@ -618,6 +638,11 @@ export const PurchaseEntryScreen: React.FC<{
     setItems((p) => p.filter((i) => i.id !== id)), []);
 
   const addItem = useCallback((it: Item) => {
+    const alreadyAdded = items.some((pi) => pi.itemId === it.id);
+    if (alreadyAdded) {
+      Alert.alert('Already Added', `"${it.name}" is already in the list.`);
+      return;
+    }
     const n: InvoiceItem = {
       id: `m-${Date.now()}`, itemId: it.id, itemName: it.name,
       quantity: 1, unit: it.unit, rate: it.purchasePrice,
@@ -630,7 +655,30 @@ export const PurchaseEntryScreen: React.FC<{
     setItems((p) => [...p, n]);
     setShowItemModal(false);
     setEditId(n.id);
-  }, [isInter]);
+  }, [isInter, items]);
+
+  // ── Navigate to existing screens for creating new ───────────
+  const handleCreateNewSupplier = useCallback(() => {
+    setShowSupplierModal(false);
+    setSupplierQ('');
+    // Navigate to your existing PartiesScreen
+    // Pass returnTo so PartiesScreen knows to send data back
+    navigation.navigate('Parties', {
+      returnTo: 'PurchaseEntry',
+      mode: 'select',
+    });
+  }, [navigation]);
+
+  const handleCreateNewItem = useCallback(() => {
+    setShowItemModal(false);
+    setItemQ('');
+    // Navigate to your existing AddItemScreen
+    // Pass returnTo so AddItemScreen knows to send data back
+    navigation.navigate('AddItem', {
+      returnTo: 'PurchaseEntry',
+      mode: 'select',
+    });
+  }, [navigation]);
 
   // ── Save ────────────────────────────────────────────────────
   const save = useCallback(() => {
@@ -921,7 +969,7 @@ export const PurchaseEntryScreen: React.FC<{
         </View>
       </Modal>
 
-      {/* ── SUPPLIER SELECTION (Full Screen) ──────────────── */}
+      {/* ── SUPPLIER SELECTION ─────────────────────────────── */}
       <FullScreenSelect
         visible={showSupplierModal}
         onClose={() => { setShowSupplierModal(false); setSupplierQ(''); }}
@@ -931,7 +979,34 @@ export const PurchaseEntryScreen: React.FC<{
         onSearchChange={setSupplierQ}
         isEmpty={filteredSuppliers.length === 0}
         emptyText="No suppliers match your search"
+        onCreateNew={handleCreateNewSupplier}
+        createNewLabel="New Supplier"
       >
+        {/* Create New Supplier - navigates to PartiesScreen */}
+        <TouchableOpacity
+          style={sls.createNewRow}
+          onPress={handleCreateNewSupplier}
+          activeOpacity={0.7}
+        >
+          <View style={sls.createNewIcon}>
+            <Feather name="plus" size={20} color={C.primary} />
+          </View>
+          <View style={sls.createNewInfo}>
+            <Text style={sls.createNewTitle}>Create New Supplier</Text>
+            <Text style={sls.createNewSub}>Go to Parties screen to add new</Text>
+          </View>
+          <View style={sls.createNewArrow}>
+            <Feather name="external-link" size={16} color={C.primary} />
+          </View>
+        </TouchableOpacity>
+
+        {/* Divider */}
+        <View style={sls.divider}>
+          <View style={sls.dividerLine} />
+          <Text style={sls.dividerText}>OR SELECT EXISTING</Text>
+          <View style={sls.dividerLine} />
+        </View>
+
         {filteredSuppliers.map((s) => {
           const selected = supplier?.id === s.id;
           return (
@@ -979,7 +1054,7 @@ export const PurchaseEntryScreen: React.FC<{
         })}
       </FullScreenSelect>
 
-      {/* ── ITEM SELECTION (Full Screen) ──────────────────── */}
+      {/* ── ITEM SELECTION ─────────────────────────────────── */}
       <FullScreenSelect
         visible={showItemModal}
         onClose={() => { setShowItemModal(false); setItemQ(''); }}
@@ -989,7 +1064,34 @@ export const PurchaseEntryScreen: React.FC<{
         onSearchChange={setItemQ}
         isEmpty={filteredItems.length === 0}
         emptyText="No items match your search"
+        onCreateNew={handleCreateNewItem}
+        createNewLabel="New Item"
       >
+        {/* Create New Item - navigates to AddItemScreen */}
+        <TouchableOpacity
+          style={ils.createNewRow}
+          onPress={handleCreateNewItem}
+          activeOpacity={0.7}
+        >
+          <View style={ils.createNewIcon}>
+            <Feather name="plus" size={20} color={C.primary} />
+          </View>
+          <View style={ils.createNewInfo}>
+            <Text style={ils.createNewTitle}>Add New Item</Text>
+            <Text style={ils.createNewSub}>Go to Add Item screen to create new</Text>
+          </View>
+          <View style={ils.createNewArrow}>
+            <Feather name="external-link" size={16} color={C.primary} />
+          </View>
+        </TouchableOpacity>
+
+        {/* Divider */}
+        <View style={ils.divider}>
+          <View style={ils.dividerLine} />
+          <Text style={ils.dividerText}>OR SELECT EXISTING</Text>
+          <View style={ils.dividerLine} />
+        </View>
+
         {filteredItems.map((it) => {
           const added = items.some((pi) => pi.itemId === it.id);
           return (
@@ -1007,7 +1109,6 @@ export const PurchaseEntryScreen: React.FC<{
                   <Feather name="box" size={18} color={C.textSecondary} />
                 )}
               </View>
-
               <View style={ils.info}>
                 <Text style={[ils.name, added && { color: C.textTertiary }]}>{it.name}</Text>
                 <View style={ils.metaRow}>
@@ -1024,7 +1125,6 @@ export const PurchaseEntryScreen: React.FC<{
                   </View>
                 </View>
               </View>
-
               <View style={ils.priceWrap}>
                 <Text style={[ils.price, added && { color: C.textTertiary }]}>{fmt(it.purchasePrice)}</Text>
                 <Text style={ils.priceLabel}>per {it.unit}</Text>
@@ -1045,28 +1145,14 @@ export const PurchaseEntryScreen: React.FC<{
 // ─── Supplier List Styles ───────────────────────────────────────────
 const sls = StyleSheet.create({
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 8,
-    borderRadius: R.lg,
-    backgroundColor: C.bg,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 14,
+    paddingHorizontal: 16, marginBottom: 8, borderRadius: R.lg,
+    backgroundColor: C.bg, borderWidth: 1.5, borderColor: 'transparent',
   },
-  rowActive: {
-    backgroundColor: C.primaryLight,
-    borderColor: C.primary,
-  },
+  rowActive: { backgroundColor: C.primaryLight, borderColor: C.primary },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: C.borderLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
+    width: 48, height: 48, borderRadius: 14, backgroundColor: C.borderLight,
+    justifyContent: 'center', alignItems: 'center', marginRight: 14,
   },
   avatarText: { fontSize: 18, fontWeight: '700', color: C.textPrimary },
   info: { flex: 1 },
@@ -1078,73 +1164,79 @@ const sls = StyleSheet.create({
   balanceValue: { fontSize: 12, fontWeight: '600', color: C.warning },
   checkWrap: { marginLeft: 8 },
   radioOuter: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: C.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 8,
+    width: 22, height: 22, borderRadius: 11, borderWidth: 2,
+    borderColor: C.border, justifyContent: 'center', alignItems: 'center', marginLeft: 8,
   },
-  radioInner: {
-    width: 0,
-    height: 0,
-    borderRadius: 5,
-    backgroundColor: C.primary,
+  radioInner: { width: 0, height: 0, borderRadius: 5, backgroundColor: C.primary },
+  // Create New Supplier row
+  createNewRow: {
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 16,
+    paddingHorizontal: 16, marginBottom: 8, borderRadius: R.lg,
+    backgroundColor: C.primaryLight, borderWidth: 1.5, borderColor: C.primary, borderStyle: 'dashed',
   },
+  createNewIcon: {
+    width: 48, height: 48, borderRadius: 14, backgroundColor: C.surface,
+    justifyContent: 'center', alignItems: 'center', marginRight: 14,
+    borderWidth: 1, borderColor: C.primary,
+  },
+  createNewInfo: { flex: 1 },
+  createNewTitle: { fontSize: 15, fontWeight: '600', color: C.primary, marginBottom: 2 },
+  createNewSub: { fontSize: 12, color: C.textSecondary },
+  createNewArrow: {
+    width: 36, height: 36, borderRadius: 10, backgroundColor: C.surface,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  // Divider
+  divider: { flexDirection: 'row', alignItems: 'center', marginVertical: 14, gap: 10 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: C.border },
+  dividerText: { fontSize: 11, fontWeight: '600', color: C.textTertiary, letterSpacing: 0.5 },
 });
 
 // ─── Item List Styles ───────────────────────────────────────────────
 const ils = StyleSheet.create({
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-    borderRadius: R.lg,
-    backgroundColor: C.bg,
-    borderWidth: 1,
-    borderColor: C.borderLight,
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 14,
+    paddingHorizontal: 14, marginBottom: 8, borderRadius: R.lg,
+    backgroundColor: C.bg, borderWidth: 1, borderColor: C.borderLight,
   },
-  rowAdded: {
-    backgroundColor: C.divider,
-    borderColor: C.borderLight,
-    opacity: 0.7,
-  },
+  rowAdded: { backgroundColor: C.divider, borderColor: C.borderLight, opacity: 0.7 },
   iconWrap: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    backgroundColor: C.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
-    borderWidth: 1,
-    borderColor: C.borderLight,
+    width: 46, height: 46, borderRadius: 13, backgroundColor: C.surface,
+    justifyContent: 'center', alignItems: 'center', marginRight: 14,
+    borderWidth: 1, borderColor: C.borderLight,
   },
   info: { flex: 1 },
   name: { fontSize: 15, fontWeight: '600', color: C.textPrimary, marginBottom: 6 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  metaChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: C.borderLight,
-  },
+  metaChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.borderLight },
   metaChipText: { fontSize: 11, fontWeight: '500', color: C.textSecondary },
   priceWrap: { alignItems: 'flex-end', marginLeft: 10 },
   price: { fontSize: 15, fontWeight: '700', color: C.primary },
   priceLabel: { fontSize: 10, color: C.textTertiary, marginTop: 2 },
-  addedBadge: {
-    marginTop: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-    backgroundColor: C.successLight,
-  },
+  addedBadge: { marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, backgroundColor: C.successLight },
   addedText: { fontSize: 10, fontWeight: '600', color: C.success },
+  // Create New Item row
+  createNewRow: {
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 16,
+    paddingHorizontal: 14, marginBottom: 8, borderRadius: R.lg,
+    backgroundColor: C.primaryLight, borderWidth: 1.5, borderColor: C.primary, borderStyle: 'dashed',
+  },
+  createNewIcon: {
+    width: 46, height: 46, borderRadius: 13, backgroundColor: C.surface,
+    justifyContent: 'center', alignItems: 'center', marginRight: 14,
+    borderWidth: 1, borderColor: C.primary,
+  },
+  createNewInfo: { flex: 1 },
+  createNewTitle: { fontSize: 15, fontWeight: '600', color: C.primary, marginBottom: 2 },
+  createNewSub: { fontSize: 12, color: C.textSecondary },
+  createNewArrow: {
+    width: 36, height: 36, borderRadius: 10, backgroundColor: C.surface,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  // Divider
+  divider: { flexDirection: 'row', alignItems: 'center', marginVertical: 14, gap: 10 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: C.border },
+  dividerText: { fontSize: 11, fontWeight: '600', color: C.textTertiary, letterSpacing: 0.5 },
 });
 
 // ─── Main Styles ────────────────────────────────────────────────────
@@ -1155,10 +1247,8 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: C.surface,
     paddingTop: Platform.OS === 'ios' ? 56 : (StatusBar.currentHeight ?? 24) + 12,
-    paddingBottom: 14,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: C.borderLight,
+    paddingBottom: 14, paddingHorizontal: 16,
+    borderBottomWidth: 1, borderBottomColor: C.borderLight,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center' },
   backBtn: { width: 40, height: 40, borderRadius: R.md, backgroundColor: C.bg, justifyContent: 'center', alignItems: 'center' },

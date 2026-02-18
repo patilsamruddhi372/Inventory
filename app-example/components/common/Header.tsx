@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Text,
   Platform,
+  Pressable,
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -28,6 +29,7 @@ interface HeaderProps {
   onSearchPress?: () => void;
   onNotificationPress?: () => void;
   notificationCount?: number;
+  showNotificationIcon?: boolean;
   showSettingsIcon?: boolean;
   onSettingsPress?: () => void;
   rightActions?: HeaderAction[] | React.ReactNode;
@@ -40,31 +42,34 @@ export const Header: React.FC<HeaderProps> = ({
   onBackPress,
   onSearchPress,
   onNotificationPress,
-  notificationCount = 0,
+  notificationCount = 3,
+  showNotificationIcon = true,
   showSettingsIcon = true,
   onSettingsPress,
   rightActions,
 }) => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const { currentBusiness, isOnline } = useAuth();
   const insets = useSafeAreaInsets();
-  
-  // ⭐ Add try-catch and detailed logging
+
   let openSearch: (() => void) | undefined;
   try {
     const searchManager = useGlobalSearchManager();
-    console.log('🔍 Header: searchManager =', searchManager);
     openSearch = searchManager?.openSearch;
-    console.log('🔍 Header: openSearch function =', openSearch);
   } catch (error) {
-    console.error('❌ Header: Error getting useGlobalSearchManager:', error);
+    // silent
   }
 
   const businessName = currentBusiness?.name || 'My Business';
-  const businessInitials = currentBusiness?.initials || 
-    businessName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+  const businessInitials =
+    currentBusiness?.initials ||
+    businessName
+      .split(' ')
+      .map((w) => w[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
   const online = isOnline ?? true;
-
   const isLongName = businessName.length > 18;
 
   const handleBack = () => {
@@ -79,36 +84,66 @@ export const Header: React.FC<HeaderProps> = ({
     if (onSettingsPress) {
       onSettingsPress();
     } else {
-      navigation.navigate('Settings' as never);
+      try {
+        navigation.navigate('Settings');
+      } catch (e) {}
     }
   };
 
+  // ✅ Use dedicated Search screen for stable layout
   const handleSearchPress = () => {
-    console.log('🔍 Header: Search clicked');
-    console.log('🔍 Header: onSearchPress prop =', onSearchPress);
-    console.log('🔍 Header: openSearch function =', openSearch);
-    
     if (onSearchPress) {
-      console.log('✅ Header: Using custom onSearchPress');
       onSearchPress();
-    } else if (openSearch) {
-      console.log('✅ Header: Calling global openSearch()');
-      try {
-        openSearch();
-        console.log('✅ Header: openSearch() called successfully');
-      } catch (error) {
-        console.error('❌ Header: Error calling openSearch:', error);
+      return;
+    }
+
+    try {
+      navigation.navigate('Search');
+    } catch (e) {
+      // fallback to global search if Search screen is not registered
+      if (openSearch) {
+        try {
+          openSearch();
+        } catch (err) {}
       }
-    } else {
-      console.error('❌ Header: No search handler available!');
+    }
+  };
+
+  // ✅ Navigate to Notifications
+  const handleNotificationPress = () => {
+    try {
+      navigation.navigate('Notifications');
+    } catch (e1) {
+      try {
+        navigation.getParent()?.navigate('Notifications');
+      } catch (e2) {
+        try {
+          navigation.reset({
+            index: 0,
+            routes: [
+              { name: 'Main' as never },
+              { name: 'Notifications' as never },
+            ],
+          });
+        } catch (e3) {
+          if (onNotificationPress) {
+            onNotificationPress();
+          }
+        }
+      }
     }
   };
 
   const renderCompactLayout = () => (
     <View style={styles.header}>
+      {/* LEFT SECTION */}
       <View style={styles.leftSection}>
         {showBackButton && (
-          <TouchableOpacity onPress={handleBack} style={styles.backButton} activeOpacity={0.7}>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={styles.backButton}
+            activeOpacity={0.7}
+          >
             <View style={styles.backButtonCircle}>
               <Ionicons name="arrow-back" size={22} color="#1F2937" />
             </View>
@@ -120,7 +155,12 @@ export const Header: React.FC<HeaderProps> = ({
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{businessInitials}</Text>
             </View>
-            <View style={[styles.avatarStatus, online ? styles.online : styles.offline]} />
+            <View
+              style={[
+                styles.avatarStatus,
+                online ? styles.online : styles.offline,
+              ]}
+            />
           </View>
         )}
 
@@ -128,7 +168,6 @@ export const Header: React.FC<HeaderProps> = ({
           <Text style={styles.businessNameText} numberOfLines={1}>
             {businessName}
           </Text>
-
           {title && (
             <View style={styles.subtitleRow}>
               <View style={styles.pageIndicator} />
@@ -139,8 +178,18 @@ export const Header: React.FC<HeaderProps> = ({
                   <Text style={styles.subtitleText}>{subtitle}</Text>
                 </>
               )}
-              <View style={[styles.statusDot, online ? styles.onlineDot : styles.offlineDot]} />
-              <Text style={[styles.statusText, online ? styles.onlineText : styles.offlineText]}>
+              <View
+                style={[
+                  styles.statusDot,
+                  online ? styles.onlineDot : styles.offlineDot,
+                ]}
+              />
+              <Text
+                style={[
+                  styles.statusText,
+                  online ? styles.onlineText : styles.offlineText,
+                ]}
+              >
                 {online ? 'Online' : 'Offline'}
               </Text>
             </View>
@@ -148,7 +197,70 @@ export const Header: React.FC<HeaderProps> = ({
         </View>
       </View>
 
-      {renderRightActions()}
+      {/* RIGHT SECTION */}
+      <View style={styles.rightSection}>
+        {/* Search Button */}
+        <Pressable
+          onPress={handleSearchPress}
+          style={({ pressed }) => [
+            styles.iconButton,
+            pressed && styles.iconButtonPressed,
+          ]}
+        >
+          <Feather name="search" size={19} color="#374151" />
+        </Pressable>
+
+        {/* Notification Button */}
+        {showNotificationIcon && (
+          <Pressable
+            onPress={handleNotificationPress}
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.iconButtonPressed,
+            ]}
+          >
+            <Ionicons name="notifications-outline" size={21} color="#374151" />
+            {notificationCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {notificationCount > 9 ? '9+' : notificationCount}
+                </Text>
+              </View>
+            )}
+          </Pressable>
+        )}
+
+        {/* Settings Button */}
+        {showSettingsIcon && (
+          <Pressable
+            onPress={handleSettingsPress}
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.iconButtonPressed,
+            ]}
+          >
+            <Ionicons name="settings-outline" size={20} color="#374151" />
+          </Pressable>
+        )}
+
+        {/* Custom actions */}
+        {rightActions && Array.isArray(rightActions) &&
+          rightActions.map((action, index) => (
+            <Pressable
+              key={index}
+              onPress={action.onPress}
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && styles.iconButtonPressed,
+              ]}
+            >
+              <Ionicons name={action.icon as any} size={20} color="#374151" />
+            </Pressable>
+          ))
+        }
+
+        {rightActions && !Array.isArray(rightActions) && rightActions}
+      </View>
     </View>
   );
 
@@ -156,7 +268,11 @@ export const Header: React.FC<HeaderProps> = ({
     <View style={styles.headerExpanded}>
       <View style={styles.topRow}>
         {showBackButton ? (
-          <TouchableOpacity onPress={handleBack} style={styles.backButton} activeOpacity={0.7}>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={styles.backButton}
+            activeOpacity={0.7}
+          >
             <View style={styles.backButtonCircle}>
               <Ionicons name="arrow-back" size={22} color="#1F2937" />
             </View>
@@ -166,7 +282,12 @@ export const Header: React.FC<HeaderProps> = ({
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{businessInitials}</Text>
             </View>
-            <View style={[styles.avatarStatus, online ? styles.online : styles.offline]} />
+            <View
+              style={[
+                styles.avatarStatus,
+                online ? styles.online : styles.offline,
+              ]}
+            />
           </View>
         )}
 
@@ -176,7 +297,49 @@ export const Header: React.FC<HeaderProps> = ({
           </Text>
         </View>
 
-        {renderRightActions()}
+        {/* RIGHT SECTION for expanded */}
+        <View style={styles.rightSection}>
+          <Pressable
+            onPress={handleSearchPress}
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.iconButtonPressed,
+            ]}
+          >
+            <Feather name="search" size={19} color="#374151" />
+          </Pressable>
+
+          {showNotificationIcon && (
+            <Pressable
+              onPress={handleNotificationPress}
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && styles.iconButtonPressed,
+              ]}
+            >
+              <Ionicons name="notifications-outline" size={21} color="#374151" />
+              {notificationCount > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {notificationCount > 9 ? '9+' : notificationCount}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+          )}
+
+          {showSettingsIcon && (
+            <Pressable
+              onPress={handleSettingsPress}
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && styles.iconButtonPressed,
+              ]}
+            >
+              <Ionicons name="settings-outline" size={20} color="#374151" />
+            </Pressable>
+          )}
+        </View>
       </View>
 
       {title && (
@@ -188,9 +351,24 @@ export const Header: React.FC<HeaderProps> = ({
               <Text style={styles.subtitleExpandedText}>{subtitle}</Text>
             )}
           </View>
-          <View style={[styles.statusPill, online ? styles.statusOnline : styles.statusOffline]}>
-            <View style={[styles.statusDotLarge, online ? styles.onlineDot : styles.offlineDot]} />
-            <Text style={[styles.statusTextLarge, online ? styles.onlineText : styles.offlineText]}>
+          <View
+            style={[
+              styles.statusPill,
+              online ? styles.statusOnline : styles.statusOffline,
+            ]}
+          >
+            <View
+              style={[
+                styles.statusDotLarge,
+                online ? styles.onlineDot : styles.offlineDot,
+              ]}
+            />
+            <Text
+              style={[
+                styles.statusTextLarge,
+                online ? styles.onlineText : styles.offlineText,
+              ]}
+            >
               {online ? 'Online' : 'Offline'}
             </Text>
           </View>
@@ -199,102 +377,13 @@ export const Header: React.FC<HeaderProps> = ({
     </View>
   );
 
-  const renderRightActions = () => {
-    if (rightActions && Array.isArray(rightActions)) {
-      return (
-        <View style={styles.rightSection} pointerEvents="box-none">
-          <TouchableOpacity 
-            onPress={handleSearchPress} 
-            style={styles.iconButton} 
-            activeOpacity={0.7}
-            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-          >
-            <Feather name="search" size={19} color="#374151" />
-          </TouchableOpacity>
-          
-          {rightActions.map((action, index) => (
-            <TouchableOpacity
-              key={index}
-              onPress={action.onPress}
-              style={styles.iconButton}
-              activeOpacity={0.7}
-              hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-            >
-              <Ionicons 
-                name={action.icon as any} 
-                size={20} 
-                color="#374151" 
-              />
-            </TouchableOpacity>
-          ))}
-        </View>
-      );
-    }
-
-    if (rightActions) {
-      return (
-        <View style={styles.rightSection} pointerEvents="box-none">
-          <TouchableOpacity 
-            onPress={handleSearchPress} 
-            style={styles.iconButton} 
-            activeOpacity={0.7}
-            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-          >
-            <Feather name="search" size={19} color="#374151" />
-          </TouchableOpacity>
-          {rightActions}
-        </View>
-      );
-    }
-
-    return (
-      <View style={styles.rightSection} pointerEvents="box-none">
-        <TouchableOpacity 
-          onPress={handleSearchPress} 
-          style={styles.iconButton} 
-          activeOpacity={0.7}
-          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-        >
-          <Feather name="search" size={19} color="#374151" />
-        </TouchableOpacity>
-
-        {onNotificationPress && (
-          <TouchableOpacity 
-            onPress={onNotificationPress} 
-            style={styles.iconButton} 
-            activeOpacity={0.7}
-            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-          >
-            <Ionicons name="notifications-outline" size={21} color="#374151" />
-            {notificationCount > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>
-                  {notificationCount > 9 ? '9+' : notificationCount}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        )}
-
-        {showSettingsIcon && (
-          <TouchableOpacity 
-            onPress={handleSettingsPress} 
-            style={styles.iconButton} 
-            activeOpacity={0.7}
-            hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-          >
-            <Ionicons name="settings-outline" size={20} color="#374151" />
-          </TouchableOpacity>
-        )}
-      </View>
-    );
-  };
-
   return (
-    <View style={[
-      styles.container, 
-      { paddingTop: insets.top || (Platform.OS === 'ios' ? 50 : 12) }
-    ]} pointerEvents="box-none">
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top || (Platform.OS === 'ios' ? 50 : 12) },
+      ]}
+    >
       {isLongName ? renderExpandedLayout() : renderCompactLayout()}
     </View>
   );
@@ -310,6 +399,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 12,
     elevation: 4,
+    // safer without huge zIndex/position here
+    // zIndex: 999,
+    // position: 'relative',
   },
   header: {
     height: 68,
@@ -322,9 +414,12 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    marginRight: 12,
+    overflow: 'hidden',
   },
   titleContainer: {
     flex: 1,
+    marginRight: 4,
   },
   businessNameText: {
     fontSize: 22,
@@ -507,22 +602,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    zIndex: 10,
+    elevation: 6,
+    flexShrink: 0,
   },
   iconButton: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: 12,
     backgroundColor: '#F9FAFB',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
     borderWidth: 1,
     borderColor: '#F3F4F6',
   },
+  iconButtonPressed: {
+    backgroundColor: '#E5E7EB',
+    transform: [{ scale: 0.95 }],
+  },
   badge: {
     position: 'absolute',
-    top: -2,
-    right: -2,
+    top: -4,
+    right: -4,
     backgroundColor: '#EF4444',
     borderRadius: 10,
     minWidth: 18,

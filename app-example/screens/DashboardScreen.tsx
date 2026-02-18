@@ -1,4 +1,5 @@
 // app-example/screens/DashboardScreen.tsx
+
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
@@ -11,1212 +12,1423 @@ import {
   Animated,
   Text,
   Platform,
-  Linking,
-  Share,
-  PanResponder,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Header } from '../components/common/Header';
-import { Card } from '../components/common/Card';
-import { Typography, SectionTitle } from '../components/common/Typography';
-import { FilterTabs } from '../components/common/FilterTabs';
-
-import {
-  TodaySummaryBanner,
-  SalesChart,
-  PendingPaymentsCard,
-  GSTSnapshotCard,
-  ActivityTimeline,
-  AlertsSection,
-  SyncStatusBar,
-  SummaryBannerSkeleton,
-  ChartSkeleton,
-} from '../components/dashboard';
-
+import DesktopAppToast from '../components/common/DesktopAppToast';
 import { colors } from '../theme/colors';
 import { spacing } from '../theme/spacing';
-import { generateChartData } from '../utils/dashboardUtils';
 import { useAuth } from '../components/context/AuthContext';
 import type { RootStackParamList } from '../types';
-import type {
-  TodaySummary,
-  DashboardStats,
-  PendingPayment,
-  GSTSnapshot,
-  ActivityItem,
-  Alert,
-  QuickAction,
-  SyncStatus,
-  DateFilter,
-} from '../types/dashboard';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-type RootStackNav = NativeStackNavigationProp<RootStackParamList>;
+type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-// ============ CONFIG ============
-const DESKTOP_CONFIG = {
-  downloadUrl: 'https://yourapp.com/desktop/download',
-  windowsUrl: 'https://yourapp.com/download/windows',
-  macUrl: 'https://yourapp.com/download/mac',
-  webAppUrl: 'https://app.yourapp.com',
-  firstShowDelay: 5000,
-  repeatInterval: 60000,
-  autoHideMs: 15000,
+// ─── HELPERS ───────────────────────────────────────────
+const formatCurrency = (n: number): string =>
+  `₹${n.toLocaleString('en-IN')}`;
+
+const formatCompact = (n: number): string => {
+  if (n >= 10000000) return `₹${(n / 10000000).toFixed(1)} Cr`;
+  if (n >= 100000)   return `₹${(n / 100000).toFixed(1)} L`;
+  if (n >= 1000)     return `₹${(n / 1000).toFixed(1)}K`;
+  return `₹${n}`;
 };
 
-const TOAST_BOTTOM = Platform.OS === 'ios' ? 145 : 125;
-
-// ============ MOCK DATA ============
-const mockTodaySummary: TodaySummary = {
-  todaySales: 45000, todayCollections: 32000, todayExpenses: 8500,
-  yesterdaySales: 38000, yesterdayCollections: 28000, yesterdayExpenses: 12000,
+const getGreeting = (): string => {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening';
 };
 
-const mockStats: DashboardStats = {
-  totalSales: 245000, totalPurchases: 125000, totalReceivables: 45000, totalPayables: 22000,
-  lowStockItems: 5, pendingInvoices: 8, thisMonthSales: 78500, thisMonthPurchases: 34000,
-  overdueInvoices: 3, totalCustomers: 89, totalProducts: 156,
+const getGreetingEmoji = (): string => {
+  const h = new Date().getHours();
+  return h < 12 ? '☀️' : h < 17 ? '🌤️' : '🌙';
 };
 
-const mockPendingPayments: PendingPayment[] = [
-  { id: '1', partyId: 'p1', partyName: 'ABC Traders', amount: 25000, dueDate: '2024-01-10', daysOverdue: 5, invoiceCount: 2 },
-  { id: '2', partyId: 'p2', partyName: 'XYZ Enterprises', amount: 18500, dueDate: '2024-01-12', daysOverdue: 3, invoiceCount: 1 },
-  { id: '3', partyId: 'p3', partyName: 'Global Industries', amount: 42000, dueDate: '2024-01-08', daysOverdue: 7, invoiceCount: 3 },
-];
-
-const mockGSTSnapshot: GSTSnapshot = {
-  outputGST: 45000, inputGST: 32000, netPayable: 13000, nextDueDate: '2024-01-20', period: 'January 2024',
-};
-
-const mockActivities: ActivityItem[] = [
-  { id: '1', type: 'payment_received', title: 'Payment Received', description: 'From ABC Traders', amount: 15000, timestamp: new Date(Date.now() - 30 * 60000).toISOString(), icon: 'cash-outline', color: colors.success },
-  { id: '2', type: 'invoice_created', title: 'Invoice Created', description: 'INV-2024-015 for XYZ Corp', amount: 28500, timestamp: new Date(Date.now() - 2 * 3600000).toISOString(), icon: 'document-text-outline', color: colors.primary },
-  { id: '3', type: 'stock_updated', title: 'Stock Updated', description: 'Laptop - Dell XPS 15 (+10)', timestamp: new Date(Date.now() - 4 * 3600000).toISOString(), icon: 'cube-outline', color: colors.info },
-  { id: '4', type: 'party_added', title: 'New Customer Added', description: 'Tech Solutions Pvt Ltd', timestamp: new Date(Date.now() - 6 * 3600000).toISOString(), icon: 'person-add-outline', color: colors.accent },
-  { id: '5', type: 'expense_recorded', title: 'Expense Recorded', description: 'Office Rent - January', amount: 25000, timestamp: new Date(Date.now() - 8 * 3600000).toISOString(), icon: 'wallet-outline', color: '#EF4444' },
-];
-
-const mockAlerts: Alert[] = [
-  { id: '1', type: 'overdue_invoice', priority: 'high', title: 'Overdue Invoices', description: '3 invoices are overdue totaling ₹85,500', count: 3, actionLabel: 'View', actionRoute: 'Sales' },
-  { id: '2', type: 'low_stock', priority: 'medium', title: 'Low Stock Alert', description: '5 items running low on stock', count: 5, actionLabel: 'View', actionRoute: 'Stock' },
-];
-
-const mockQuickActions: QuickAction[] = [
-  { id: '1', icon: 'add-circle', label: 'New Sale', route: 'SalesList', color: '#4F46E5', isPinned: true },
-  { id: '2', icon: 'cart', label: 'Purchase', route: 'PurchaseList', color: '#10B981', isPinned: true },
-  { id: '3', icon: 'car', label: 'E-Way Bill', route: 'EWayBill', color: '#F59E0B', isPinned: true },
-  { id: '4', icon: 'cube', label: 'Add Item', route: 'Items', color: '#8B5CF6', isPinned: true },
-  { id: '5', icon: 'people', label: 'Parties', route: 'Parties', color: '#EC4899', isPinned: true },
-  { id: '6', icon: 'bar-chart', label: 'Reports', route: 'Reports', color: '#6366F1', isPinned: true },
-];
-
-const mockSyncStatus: SyncStatus = {
-  isOnline: true, lastSynced: new Date(Date.now() - 5 * 60000).toISOString(), pendingChanges: 0,
-};
-
-const dateFilterTabs = [
-  { key: 'today', label: 'Today' }, { key: 'this_week', label: 'This Week' },
-  { key: 'this_month', label: 'This Month' }, { key: 'this_quarter', label: 'Quarter' },
-];
-
-// ============ HELPERS ============
-const formatCurrency = (n: number): string => {
-  if (n >= 10000000) return `₹${(n / 10000000).toFixed(2)} Cr`;
-  if (n >= 100000) return `₹${(n / 100000).toFixed(2)} L`;
-  if (n >= 1000) return `₹${(n / 1000).toFixed(1)}K`;
-  return `₹${n.toLocaleString('en-IN')}`;
-};
-const formatFullCurrency = (n: number): string => `₹${n.toLocaleString('en-IN')}`;
-const getGreeting = (): string => { const h = new Date().getHours(); return h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : 'Good Evening'; };
-const getPercentChange = (c: number, p: number) => { if (p === 0) return { value: 0, isPositive: true }; const ch = ((c - p) / p) * 100; return { value: Math.abs(Math.round(ch)), isPositive: ch >= 0 }; };
-
-// ============ SUB COMPONENTS ============
-
-const GreetingHeader: React.FC<{ userName: string; businessName: string; animationKey: number; syncStatus: SyncStatus }> = ({ userName, businessName, animationKey, syncStatus }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(-20)).current;
-  useEffect(() => {
-    fadeAnim.setValue(0); slideAnim.setValue(-20);
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
-  const timeSinceSync = () => {
-    const m = Math.floor((Date.now() - new Date(syncStatus.lastSynced).getTime()) / 60000);
-    return m < 1 ? 'Just now' : m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ago`;
+const getDateInfo = () => {
+  const now  = new Date();
+  const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  return {
+    day:  days[now.getDay()],
+    date: now.toLocaleDateString('en-IN', {
+      day: 'numeric', month: 'long', year: 'numeric',
+    }),
   };
+};
+
+const pctChange = (curr: number, prev: number) => {
+  if (prev === 0) return { value: 0, up: true };
+  const ch = ((curr - prev) / prev) * 100;
+  return { value: Math.abs(Math.round(ch)), up: ch >= 0 };
+};
+
+// ─── MOCK DATA ─────────────────────────────────────────
+const todayData = {
+  sales:          45000,
+  collections:    32000,
+  expenses:        8500,
+  yesterdaySales: 38000,
+};
+
+const overviewStats = {
+  receivables:       45000,
+  payables:          22000,
+  overdueInvoices:       3,
+  pendingInvoices:       8,
+  lowStockItems:         5,
+  thisMonthSales:    78500,
+  thisMonthPurchases:34000,
+};
+
+const pendingPayments = [
+  { id: '1', partyId: 'p1', name: 'ABC Traders',      amount: 25000, daysOverdue: 5, invoices: 2 },
+  { id: '2', partyId: 'p2', name: 'XYZ Enterprises',  amount: 18500, daysOverdue: 3, invoices: 1 },
+  { id: '3', partyId: 'p3', name: 'Global Industries', amount: 42000, daysOverdue: 7, invoices: 3 },
+];
+
+const quickActions = [
+  { id: '1', icon: 'add-circle', label: 'New Sale',   route: 'NewInvoice',   color: '#4F46E5' },
+  { id: '2', icon: 'cart',       label: 'Purchase',   route: 'PurchaseList', color: '#10B981' },
+  { id: '3', icon: 'car',        label: 'E-Way Bill', route: 'EWayBill',     color: '#F59E0B' },
+  { id: '4', icon: 'cube',       label: 'Add Item',   route: 'AddItem',      color: '#8B5CF6' },
+  { id: '5', icon: 'people',     label: 'Parties',    route: 'Parties',      color: '#EC4899' },
+  { id: '6', icon: 'bar-chart',  label: 'Reports',    route: 'Reports',      color: '#6366F1' },
+];
+
+// ─── FADE SLIDE ────────────────────────────────────────
+const FadeSlide: React.FC<{
+  children: React.ReactNode;
+  delay?: number;
+  trigger: number;
+}> = ({ children, delay = 0, trigger }) => {
+  const opacity    = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(24)).current;
+
+  useEffect(() => {
+    opacity.setValue(0);
+    translateY.setValue(24);
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1, duration: 420, delay, useNativeDriver: true,
+      }),
+      Animated.spring(translateY, {
+        toValue: 0, delay, tension: 60, friction: 10, useNativeDriver: true,
+      }),
+    ]).start();
+  }, [trigger]);
+
   return (
-    <Animated.View style={[styles.greetingSection, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-      <View style={styles.greetingTop}>
-        <View>
-          <Text style={styles.greetingText}>{getGreeting()},</Text>
-          <Text style={styles.greetingName}>{userName} 👋</Text>
-        </View>
-        <View style={styles.syncBadge}>
-          <View style={[styles.syncDot, { backgroundColor: syncStatus.isOnline ? '#10B981' : '#EF4444' }]} />
-          <Text style={styles.syncText}>{syncStatus.isOnline ? `Synced ${timeSinceSync()}` : 'Offline'}</Text>
-        </View>
-      </View>
-      <View style={styles.businessBadge}>
-        <Ionicons name="business-outline" size={14} color={colors.primary} />
-        <Text style={styles.businessBadgeText}>{businessName}</Text>
-      </View>
+    <Animated.View style={{ opacity, transform: [{ translateY }] }}>
+      {children}
     </Animated.View>
   );
 };
 
-const RevenueOverviewCard: React.FC<{ data: TodaySummary; animationKey: number; onSalesPress: () => void; onCollectionsPress: () => void; onExpensesPress: () => void }> = ({ data, animationKey, onSalesPress, onCollectionsPress, onExpensesPress }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
-  useEffect(() => {
-    fadeAnim.setValue(0); slideAnim.setValue(30);
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, delay: 100, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, delay: 100, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
-  const sc = getPercentChange(data.todaySales, data.yesterdaySales);
-  const np = data.todaySales - data.todayExpenses;
+// ─── GREETING ──────────────────────────────────────────
+const Greeting: React.FC<{
+  businessName: string;
+  trigger: number;
+  showToast: boolean;
+  onToastClose: () => void;
+  onToastDownload: () => void;
+  onToastLearnMore?: () => void;
+}> = ({
+  businessName, trigger,
+  showToast, onToastClose, onToastDownload, onToastLearnMore,
+}) => {
+  const { day, date } = getDateInfo();
   return (
-    <Animated.View style={[styles.revenueCard, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-      <View style={styles.revenueMainSection}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.revenueLabel}>Today's Revenue</Text>
-          <Text style={styles.revenueAmount}>{formatFullCurrency(data.todaySales)}</Text>
-          <View style={styles.revenueBadgeRow}>
-            <View style={[styles.changeBadge, { backgroundColor: sc.isPositive ? '#ECFDF5' : '#FEF2F2' }]}>
-              <Ionicons name={sc.isPositive ? 'trending-up' : 'trending-down'} size={12} color={sc.isPositive ? '#10B981' : '#EF4444'} />
-              <Text style={[styles.changeBadgeText, { color: sc.isPositive ? '#10B981' : '#EF4444' }]}>{sc.value}% vs yesterday</Text>
-            </View>
+    <FadeSlide trigger={trigger} delay={0}>
+      <View style={s.greetingWrap}>
+        {/* Left */}
+        <View style={s.greetingLeft}>
+          <View style={s.greetingLabelRow}>
+            <Text style={s.greetingEmoji}>{getGreetingEmoji()}</Text>
+            <Text style={s.greetingLabel}>{getGreeting()}</Text>
           </View>
+          <Text style={s.greetingDay}>{day}</Text>
+          <Text style={s.greetingDate}>{date}</Text>
         </View>
-        <View style={styles.miniCircleChart}>
-          <View style={styles.miniCircleInner}>
-            <Ionicons name="trending-up" size={20} color={colors.primary} />
-          </View>
-        </View>
+
+        {/* Right – toast */}
+        <DesktopAppToast
+          visible={showToast}
+          onClose={onToastClose}
+          onDownload={onToastDownload}
+          onLearnMore={onToastLearnMore}
+          autoHideDuration={15000}
+          downloadUrl="https://yourapp.com/desktop/download"
+          learnMoreUrl="https://yourapp.com/desktop"
+        />
       </View>
-      <View style={styles.revenueDivider} />
-      <View style={styles.revenueStatsRow}>
-        <TouchableOpacity style={styles.revenueStatTile} onPress={onCollectionsPress} activeOpacity={0.7}>
-          <View style={[styles.revenueStatIcon, { backgroundColor: '#ECFDF5' }]}>
-            <Ionicons name="arrow-down-circle-outline" size={18} color="#10B981" />
-          </View>
-          <Text style={styles.revenueStatLabel}>Collected</Text>
-          <Text style={styles.revenueStatValue}>{formatCurrency(data.todayCollections)}</Text>
-        </TouchableOpacity>
-        <View style={styles.revenueStatDivider} />
-        <TouchableOpacity style={styles.revenueStatTile} onPress={onExpensesPress} activeOpacity={0.7}>
-          <View style={[styles.revenueStatIcon, { backgroundColor: '#FEF2F2' }]}>
-            <Ionicons name="arrow-up-circle-outline" size={18} color="#EF4444" />
-          </View>
-          <Text style={styles.revenueStatLabel}>Expenses</Text>
-          <Text style={styles.revenueStatValue}>{formatCurrency(data.todayExpenses)}</Text>
-        </TouchableOpacity>
-        <View style={styles.revenueStatDivider} />
-        <TouchableOpacity style={styles.revenueStatTile} onPress={onSalesPress} activeOpacity={0.7}>
-          <View style={[styles.revenueStatIcon, { backgroundColor: '#EFF6FF' }]}>
-            <Ionicons name="wallet-outline" size={18} color="#3B82F6" />
-          </View>
-          <Text style={styles.revenueStatLabel}>Net Profit</Text>
-          <Text style={[styles.revenueStatValue, { color: np >= 0 ? '#10B981' : '#EF4444' }]}>{formatCurrency(np)}</Text>
-        </TouchableOpacity>
+
+      {/* Business tag */}
+      <View style={s.businessTag}>
+        <View style={s.businessTagDot} />
+        <Ionicons name="business-outline" size={12} color={colors.primary} />
+        <Text style={s.businessTagText}>{businessName}</Text>
       </View>
-    </Animated.View>
+    </FadeSlide>
   );
 };
 
-const BusinessHealthCards: React.FC<{ stats: DashboardStats; animationKey: number; onCardPress: (t: string) => void }> = ({ stats, animationKey, onCardPress }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
-  useEffect(() => {
-    fadeAnim.setValue(0); slideAnim.setValue(30);
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, delay: 200, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, delay: 200, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
-  const cards = [
-    { key: 'receivables', label: 'Receivables', value: stats.totalReceivables, icon: 'arrow-down-circle' as const, color: '#F59E0B', bg: '#FFFBEB', sub: `${stats.overdueInvoices} overdue`, subColor: '#EF4444' },
-    { key: 'payables', label: 'Payables', value: stats.totalPayables, icon: 'arrow-up-circle' as const, color: '#EF4444', bg: '#FEF2F2', sub: 'Due this week', subColor: '#6B7280' },
-    { key: 'customers', label: 'Customers', value: stats.totalCustomers, icon: 'people' as const, color: '#8B5CF6', bg: '#F5F3FF', sub: `${stats.totalProducts} products`, subColor: '#6B7280', isCount: true },
-    { key: 'stock', label: 'Low Stock', value: stats.lowStockItems, icon: 'warning' as const, color: '#F97316', bg: '#FFF7ED', sub: 'Items to reorder', subColor: '#F97316', isCount: true },
-  ];
+// ─── REVENUE CARD ──────────────────────────────────────
+const RevenueCard: React.FC<{
+  trigger: number;
+  onSalesPress: () => void;
+  onCollectionsPress: () => void;
+  onExpensesPress: () => void;
+}> = ({ trigger, onSalesPress, onCollectionsPress, onExpensesPress }) => {
+  const change = pctChange(todayData.sales, todayData.yesterdaySales);
+  const profit = todayData.sales - todayData.expenses;
+
   return (
-    <Animated.View style={[styles.healthSection, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-      <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionHeader}>Business Health</Text>
-        <TouchableOpacity onPress={() => onCardPress('reports')}>
-          <Text style={styles.sectionHeaderAction}>View All →</Text>
-        </TouchableOpacity>
-      </View>
-      <View style={styles.healthGrid}>
-        {cards.map((c) => (
-          <TouchableOpacity key={c.key} style={styles.healthCard} onPress={() => onCardPress(c.key)} activeOpacity={0.7}>
-            <View style={[styles.healthCardIcon, { backgroundColor: c.bg }]}>
-              <Ionicons name={c.icon} size={20} color={c.color} />
+    <FadeSlide trigger={trigger} delay={50}>
+      <View style={s.revenueCard}>
+        {/* Decorative bg circles */}
+        <View style={s.revBgCircle1} />
+        <View style={s.revBgCircle2} />
+
+        <View style={s.revenueTop}>
+          <View style={{ flex: 1 }}>
+            <View style={s.revenueLabelRow}>
+              <View style={s.revenueLabelDot} />
+              <Text style={s.revenueLabel}>Today's Revenue</Text>
             </View>
-            <Text style={styles.healthCardLabel}>{c.label}</Text>
-            <Text style={styles.healthCardValue}>{c.isCount ? c.value : formatCurrency(c.value)}</Text>
-            <Text style={[styles.healthCardSubtitle, { color: c.subColor }]}>{c.sub}</Text>
+            <Text style={s.revenueAmount}>
+              {formatCurrency(todayData.sales)}
+            </Text>
+            <View style={[
+              s.changePill,
+              { backgroundColor: change.up ? '#ECFDF5' : '#FEF2F2' },
+            ]}>
+              <Ionicons
+                name={change.up ? 'trending-up' : 'trending-down'}
+                size={12}
+                color={change.up ? '#10B981' : '#EF4444'}
+              />
+              <Text style={[
+                s.changePillText,
+                { color: change.up ? '#10B981' : '#EF4444' },
+              ]}>
+                {change.value}% vs yesterday
+              </Text>
+            </View>
+          </View>
+
+          <View style={s.revenueCircle}>
+            <View style={s.revenueCircleInner}>
+              <Ionicons name="trending-up" size={20} color={colors.primary} />
+            </View>
+          </View>
+        </View>
+
+        <View style={s.revenueDivider} />
+
+        <View style={s.revenueStatsRow}>
+          {/* Collected */}
+          <TouchableOpacity
+            style={s.revenueStat}
+            onPress={onCollectionsPress}
+            activeOpacity={0.7}
+          >
+            <View style={[s.revenueStatIcon, { backgroundColor: '#ECFDF5' }]}>
+              <Ionicons name="arrow-down-circle-outline" size={18} color="#10B981" />
+            </View>
+            <Text style={s.revenueStatLabel}>Collected</Text>
+            <Text style={s.revenueStatValue}>
+              {formatCompact(todayData.collections)}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={s.revenueStatSep} />
+
+          {/* Expenses */}
+          <TouchableOpacity
+            style={s.revenueStat}
+            onPress={onExpensesPress}
+            activeOpacity={0.7}
+          >
+            <View style={[s.revenueStatIcon, { backgroundColor: '#FEF2F2' }]}>
+              <Ionicons name="arrow-up-circle-outline" size={18} color="#EF4444" />
+            </View>
+            <Text style={s.revenueStatLabel}>Expenses</Text>
+            <Text style={s.revenueStatValue}>
+              {formatCompact(todayData.expenses)}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={s.revenueStatSep} />
+
+          {/* Net Profit */}
+          <TouchableOpacity
+            style={s.revenueStat}
+            onPress={onSalesPress}
+            activeOpacity={0.7}
+          >
+            <View style={[s.revenueStatIcon, { backgroundColor: '#EFF6FF' }]}>
+              <Ionicons name="wallet-outline" size={18} color="#3B82F6" />
+            </View>
+            <Text style={s.revenueStatLabel}>Net Profit</Text>
+            <Text style={[
+              s.revenueStatValue,
+              { color: profit >= 0 ? '#10B981' : '#EF4444' },
+            ]}>
+              {formatCompact(profit)}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </FadeSlide>
+  );
+};
+
+// ─── QUICK ACTIONS ─────────────────────────────────────
+const QuickActions: React.FC<{
+  trigger: number;
+  onPress: (route: string) => void;
+}> = ({ trigger, onPress }) => (
+  <FadeSlide trigger={trigger} delay={120}>
+    <View style={s.qaCard}>
+      <View style={s.sectionRow}>
+        <Text style={s.sectionTitle}>Quick Actions</Text>
+        <View style={s.qaCountBadge}>
+          <Text style={s.qaCountText}>{quickActions.length}</Text>
+        </View>
+      </View>
+      <View style={s.qaGrid}>
+        {quickActions.map((a) => (
+          <TouchableOpacity
+            key={a.id}
+            style={s.qaItem}
+            activeOpacity={0.7}
+            onPress={() => onPress(a.route)}
+          >
+            <View style={[s.qaIconWrap, { backgroundColor: a.color }]}>
+              <Ionicons name={a.icon as any} size={22} color="#FFF" />
+            </View>
+            <Text style={s.qaLabel} numberOfLines={1}>{a.label}</Text>
           </TouchableOpacity>
         ))}
       </View>
-    </Animated.View>
-  );
-};
+    </View>
+  </FadeSlide>
+);
 
-const MonthlyComparisonCard: React.FC<{ stats: DashboardStats; animationKey: number }> = ({ stats, animationKey }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
-  useEffect(() => {
-    fadeAnim.setValue(0); slideAnim.setValue(30);
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, delay: 350, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, delay: 350, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
-  const sp = stats.totalSales > 0 ? (stats.thisMonthSales / stats.totalSales) * 100 : 0;
-  const pp = stats.totalSales > 0 ? (stats.thisMonthPurchases / stats.totalSales) * 100 : 0;
-  return (
-    <Animated.View style={[styles.monthlyCard, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-      <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionHeader}>This Month</Text>
-        <View style={styles.monthBadge}>
-          <Text style={styles.monthBadgeText}>{new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</Text>
-        </View>
-      </View>
-      <View style={styles.monthlyRow}>
-        <View style={styles.monthlyRowLeft}><View style={[styles.monthlyDot, { backgroundColor: '#4F46E5' }]} /><Text style={styles.monthlyLabel}>Sales</Text></View>
-        <Text style={styles.monthlyValue}>{formatFullCurrency(stats.thisMonthSales)}</Text>
-      </View>
-      <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: `${Math.min(sp, 100)}%`, backgroundColor: '#4F46E5' }]} /></View>
-      <View style={[styles.monthlyRow, { marginTop: spacing.md }]}>
-        <View style={styles.monthlyRowLeft}><View style={[styles.monthlyDot, { backgroundColor: '#10B981' }]} /><Text style={styles.monthlyLabel}>Purchases</Text></View>
-        <Text style={styles.monthlyValue}>{formatFullCurrency(stats.thisMonthPurchases)}</Text>
-      </View>
-      <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: `${Math.min(pp, 100)}%`, backgroundColor: '#10B981' }]} /></View>
-      <View style={styles.monthlyNetRow}>
-        <Text style={styles.monthlyNetLabel}>Net Margin</Text>
-        <Text style={[styles.monthlyNetValue, { color: stats.thisMonthSales - stats.thisMonthPurchases >= 0 ? '#10B981' : '#EF4444' }]}>
-          {formatFullCurrency(stats.thisMonthSales - stats.thisMonthPurchases)}
-        </Text>
-      </View>
-    </Animated.View>
-  );
-};
-
-const CashFlowCard: React.FC<{ stats: DashboardStats; animationKey: number }> = ({ stats, animationKey }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
-  useEffect(() => {
-    fadeAnim.setValue(0); slideAnim.setValue(30);
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, delay: 450, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, delay: 450, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
-  const ci = stats.totalSales;
-  const co = stats.totalPurchases + stats.totalPayables;
-  const net = ci - co;
-  const total = ci + co;
-  return (
-    <Animated.View style={[styles.cashFlowCard, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-      <Text style={styles.sectionHeader}>Cash Flow Overview</Text>
-      <View style={styles.cashFlowBarContainer}>
-        <View style={styles.cashFlowBar}>
-          <View style={[styles.cashFlowBarIn, { flex: total > 0 ? ci / total : 0.5 }]} />
-          <View style={[styles.cashFlowBarOut, { flex: total > 0 ? co / total : 0.5 }]} />
-        </View>
-      </View>
-      <View style={styles.cashFlowLegend}>
-        {[{ l: 'Cash In', v: ci, c: '#10B981' }, { l: 'Cash Out', v: co, c: '#EF4444' }, { l: 'Net', v: net, c: '#3B82F6' }].map((x) => (
-          <View key={x.l} style={styles.cashFlowLegendItem}>
-            <View style={[styles.cashFlowLegendDot, { backgroundColor: x.c }]} />
-            <View>
-              <Text style={styles.cashFlowLegendLabel}>{x.l}</Text>
-              <Text style={[styles.cashFlowLegendValue, x.l === 'Net' && { color: net >= 0 ? '#10B981' : '#EF4444' }]}>{formatCurrency(x.v)}</Text>
-            </View>
-          </View>
-        ))}
-      </View>
-    </Animated.View>
-  );
-};
-
-const PendingInvoicesList: React.FC<{ payments: PendingPayment[]; animationKey: number; onViewAll: () => void; onCollect: (id: string) => void }> = ({ payments, animationKey, onViewAll, onCollect }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
-  useEffect(() => {
-    fadeAnim.setValue(0); slideAnim.setValue(30);
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, delay: 500, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, delay: 500, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
-  const totalP = payments.reduce((s, p) => s + p.amount, 0);
-  return (
-    <Animated.View style={[styles.pendingCard, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-      <View style={styles.sectionHeaderRow}>
-        <View style={styles.sectionHeaderLeft}>
-          <Text style={styles.sectionHeader}>Pending Payments</Text>
-          <View style={styles.pendingTotalBadge}><Text style={styles.pendingTotalText}>{formatFullCurrency(totalP)}</Text></View>
-        </View>
-        <TouchableOpacity onPress={onViewAll}><Text style={styles.sectionHeaderAction}>See All →</Text></TouchableOpacity>
-      </View>
-      {payments.slice(0, 3).map((p, i) => (
-        <View key={p.id} style={[styles.pendingItem, i === Math.min(payments.length - 1, 2) && { borderBottomWidth: 0 }]}>
-          <View style={styles.pendingItemLeft}>
-            <View style={styles.pendingAvatar}><Text style={styles.pendingAvatarText}>{p.partyName.charAt(0)}</Text></View>
-            <View style={styles.pendingItemInfo}>
-              <Text style={styles.pendingItemName} numberOfLines={1}>{p.partyName}</Text>
-              <View style={styles.pendingItemMeta}>
-                <View style={styles.overdueBadge}><Ionicons name="time-outline" size={10} color="#EF4444" /><Text style={styles.overdueText}>{p.daysOverdue}d overdue</Text></View>
-                <Text style={styles.pendingItemInvoices}>{p.invoiceCount} invoice{p.invoiceCount > 1 ? 's' : ''}</Text>
-              </View>
-            </View>
-          </View>
-          <View style={styles.pendingItemRight}>
-            <Text style={styles.pendingItemAmount}>{formatFullCurrency(p.amount)}</Text>
-            <TouchableOpacity style={styles.collectButton} onPress={() => onCollect(p.partyId)} activeOpacity={0.7}>
-              <Text style={styles.collectButtonText}>Collect</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ))}
-    </Animated.View>
-  );
-};
-
-const InvoiceSummaryStrip: React.FC<{ stats: DashboardStats; animationKey: number; onPress: () => void }> = ({ stats, animationKey, onPress }) => {
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    fadeAnim.setValue(0);
-    Animated.timing(fadeAnim, { toValue: 1, duration: 500, delay: 300, useNativeDriver: true }).start();
-  }, [animationKey]);
+// ─── OVERVIEW STRIP ────────────────────────────────────
+const OverviewStrip: React.FC<{
+  trigger: number;
+  onPress: () => void;
+}> = ({ trigger, onPress }) => {
   const items = [
-    { icon: 'document-text-outline', v: stats.pendingInvoices, l: 'Pending', bg: '#EFF6FF', ic: '#3B82F6' },
-    { icon: 'alert-circle-outline', v: stats.overdueInvoices, l: 'Overdue', bg: '#FEF2F2', ic: '#EF4444', vc: '#EF4444' },
-    { icon: 'cube-outline', v: stats.totalProducts, l: 'Products', bg: '#F5F3FF', ic: '#8B5CF6' },
+    {
+      icon: 'document-text-outline',
+      value: overviewStats.pendingInvoices,
+      label: 'Pending',
+      bg: '#EFF6FF',
+      ic: '#3B82F6',
+    },
+    {
+      icon: 'alert-circle-outline',
+      value: overviewStats.overdueInvoices,
+      label: 'Overdue',
+      bg: '#FEF2F2',
+      ic: '#EF4444',
+      vc: '#EF4444',
+    },
+    {
+      icon: 'cube-outline',
+      value: overviewStats.lowStockItems,
+      label: 'Low Stock',
+      bg: '#F5F3FF',
+      ic: '#8B5CF6',
+    },
   ];
+
   return (
-    <Animated.View style={{ opacity: fadeAnim }}>
-      <TouchableOpacity style={styles.invoiceStrip} onPress={onPress} activeOpacity={0.7}>
+    <FadeSlide trigger={trigger} delay={180}>
+      <TouchableOpacity
+        style={s.stripCard}
+        onPress={onPress}
+        activeOpacity={0.7}
+      >
         {items.map((x, i) => (
-          <React.Fragment key={x.l}>
-            {i > 0 && <View style={styles.invoiceStripDivider} />}
-            <View style={styles.invoiceStripItem}>
-              <View style={[styles.invoiceStripIcon, { backgroundColor: x.bg }]}>
-                <Ionicons name={x.icon as any} size={16} color={x.ic} />
+          <React.Fragment key={x.label}>
+            {i > 0 && <View style={s.stripDivider} />}
+            <View style={s.stripItem}>
+              <View style={[s.stripIcon, { backgroundColor: x.bg }]}>
+                <Ionicons name={x.icon as any} size={15} color={x.ic} />
               </View>
               <View>
-                <Text style={[styles.invoiceStripValue, x.vc && { color: x.vc }]}>{x.v}</Text>
-                <Text style={styles.invoiceStripLabel}>{x.l}</Text>
+                <Text style={[s.stripValue, x.vc ? { color: x.vc } : null]}>
+                  {x.value}
+                </Text>
+                <Text style={s.stripLabel}>{x.label}</Text>
               </View>
             </View>
           </React.Fragment>
         ))}
-        <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
-      </TouchableOpacity>
-    </Animated.View>
-  );
-};
-
-const QuickActionButton: React.FC<{ action: QuickAction; onPress: () => void; index: number; animationKey: number }> = ({ action, onPress, index, animationKey }) => {
-  const scaleAnim = useRef(new Animated.Value(0)).current;
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    scaleAnim.setValue(0); fadeAnim.setValue(0);
-    Animated.parallel([
-      Animated.spring(scaleAnim, { toValue: 1, delay: index * 60, tension: 50, friction: 7, useNativeDriver: true }),
-      Animated.timing(fadeAnim, { toValue: 1, delay: index * 60, duration: 300, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      onPressIn={() => Animated.spring(scaleAnim, { toValue: 0.9, useNativeDriver: true }).start()}
-      onPressOut={() => Animated.spring(scaleAnim, { toValue: 1, friction: 3, useNativeDriver: true }).start()}
-      activeOpacity={1}
-      style={styles.quickActionTouchable}
-    >
-      <Animated.View style={[styles.quickActionButton, { opacity: fadeAnim, transform: [{ scale: scaleAnim }] }]}>
-        <View style={[styles.quickActionIconWrapper, { backgroundColor: action.color }]}>
-          <Ionicons name={action.icon as any} size={24} color="#FFF" />
+        {/* Chevron pill */}
+        <View style={s.stripChevronWrap}>
+          <Ionicons name="chevron-forward" size={16} color="#6366F1" />
         </View>
-        <Text style={styles.quickActionLabel} numberOfLines={1}>{action.label}</Text>
-      </Animated.View>
-    </TouchableOpacity>
+      </TouchableOpacity>
+    </FadeSlide>
   );
 };
 
-const QuickActionsGrid: React.FC<{ actions: QuickAction[]; onActionPress: (a: QuickAction) => void; animationKey: number }> = ({ actions, onActionPress, animationKey }) => {
-  const cF = useRef(new Animated.Value(0)).current;
-  const cS = useRef(new Animated.Value(20)).current;
-  useEffect(() => {
-    cF.setValue(0); cS.setValue(20);
-    Animated.parallel([
-      Animated.timing(cF, { toValue: 1, duration: 400, useNativeDriver: true }),
-      Animated.spring(cS, { toValue: 0, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
+// ─── OVERVIEW CARDS ────────────────────────────────────
+const OverviewCards: React.FC<{
+  trigger: number;
+  onCardPress: (key: string) => void;
+}> = ({ trigger, onCardPress }) => {
+  const cards = [
+    {
+      key: 'receivables',
+      label: 'Receivables',
+      value: overviewStats.receivables,
+      icon: 'arrow-down-circle' as const,
+      color: '#F59E0B',
+      bg: '#FFFBEB',
+      borderColor: 'rgba(245,158,11,0.18)',
+      sub: `${overviewStats.overdueInvoices} overdue`,
+      subColor: '#EF4444',
+      subIcon: 'alert-circle' as const,
+    },
+    {
+      key: 'payables',
+      label: 'Payables',
+      value: overviewStats.payables,
+      icon: 'arrow-up-circle' as const,
+      color: '#EF4444',
+      bg: '#FEF2F2',
+      borderColor: 'rgba(239,68,68,0.15)',
+      sub: 'Due this week',
+      subColor: '#6B7280',
+      subIcon: 'calendar-outline' as const,
+    },
+  ];
+
   return (
-    <Animated.View style={[styles.quickActionsSection, { opacity: cF, transform: [{ translateY: cS }] }]}>
-      <Text style={styles.sectionHeader}>Quick Actions</Text>
-      <View style={styles.quickActionsGrid}>
-        {actions.slice(0, 6).map((a, i) => (
-          <QuickActionButton key={a.id} action={a} index={i} animationKey={animationKey} onPress={() => onActionPress(a)} />
+    <FadeSlide trigger={trigger} delay={240}>
+      <View style={s.sectionRow2}>
+        <Text style={s.sectionTitle}>Business Overview</Text>
+        <TouchableOpacity
+          onPress={() => onCardPress('reports')}
+          style={s.viewAllBtn}
+        >
+          <Text style={s.viewAllBtnText}>View All</Text>
+          <Ionicons name="arrow-forward" size={12} color={colors.primary} />
+        </TouchableOpacity>
+      </View>
+      <View style={s.overviewGrid}>
+        {cards.map((c) => (
+          <TouchableOpacity
+            key={c.key}
+            style={[s.overviewCard, { borderColor: c.borderColor }]}
+            activeOpacity={0.75}
+            onPress={() => onCardPress(c.key)}
+          >
+            <View style={[s.overviewIcon, { backgroundColor: c.bg }]}>
+              <Ionicons name={c.icon} size={20} color={c.color} />
+            </View>
+            <Text style={s.overviewLabel}>{c.label}</Text>
+            <Text style={s.overviewValue}>{formatCompact(c.value)}</Text>
+            <View style={s.overviewSubRow}>
+              <Ionicons name={c.subIcon} size={10} color={c.subColor} />
+              <Text style={[s.overviewSub, { color: c.subColor }]}>
+                {c.sub}
+              </Text>
+            </View>
+          </TouchableOpacity>
         ))}
       </View>
-    </Animated.View>
+    </FadeSlide>
   );
 };
 
-const AnimatedSection: React.FC<{ children: React.ReactNode; delay?: number; animationKey: number }> = ({ children, delay = 0, animationKey }) => {
-  const f = useRef(new Animated.Value(0)).current;
-  const s = useRef(new Animated.Value(30)).current;
-  useEffect(() => {
-    f.setValue(0); s.setValue(30);
-    Animated.parallel([
-      Animated.timing(f, { toValue: 1, delay, duration: 500, useNativeDriver: true }),
-      Animated.spring(s, { toValue: 0, delay, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, [animationKey]);
-  return <Animated.View style={{ opacity: f, transform: [{ translateY: s }] }}>{children}</Animated.View>;
-};
-
-// ============ DESKTOP TOAST ============
-
-const DesktopToast: React.FC<{
-  visible: boolean;
-  expanded: boolean;
-  onExpand: () => void;
-  onCollapse: () => void;
-  onDismiss: () => void;
-  onStop: () => void;
-}> = ({ visible, expanded, onExpand, onCollapse, onDismiss, onStop }) => {
-  const slideY = useRef(new Animated.Value(300)).current;
-  const expandAnim = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const progressAnim = useRef(new Animated.Value(1)).current;
-  const autoHideRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pulseRef = useRef<Animated.CompositeAnimation | null>(null);
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dy) > 10,
-      onPanResponderMove: (_, gs) => {
-        if (gs.dy > 0) slideY.setValue(gs.dy);
-      },
-      onPanResponderRelease: (_, gs) => {
-        if (gs.dy > 50 || gs.vy > 0.4) {
-          Animated.timing(slideY, { toValue: 400, duration: 200, useNativeDriver: true }).start(() => onDismiss());
-        } else {
-          Animated.spring(slideY, { toValue: 0, tension: 50, friction: 8, useNativeDriver: true }).start();
-        }
-      },
-    })
-  ).current;
-
-  // Animate in every time visible becomes true
-  useEffect(() => {
-    if (visible) {
-      // Reset everything
-      slideY.setValue(300);
-      progressAnim.setValue(1);
-      expandAnim.setValue(0);
-
-      // Slide in
-      Animated.spring(slideY, {
-        toValue: 0,
-        tension: 40,
-        friction: 9,
-        useNativeDriver: true,
-      }).start();
-
-      // Pulse icon
-      if (pulseRef.current) pulseRef.current.stop();
-      pulseRef.current = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1.12, duration: 800, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
-        ])
-      );
-      pulseRef.current.start();
-
-      // Auto-hide progress bar countdown
-      Animated.timing(progressAnim, {
-        toValue: 0,
-        duration: DESKTOP_CONFIG.autoHideMs,
-        useNativeDriver: false,
-      }).start();
-
-      // Auto-hide after timeout
-      if (autoHideRef.current) clearTimeout(autoHideRef.current);
-      autoHideRef.current = setTimeout(() => {
-        Animated.timing(slideY, { toValue: 400, duration: 250, useNativeDriver: true }).start(() => onDismiss());
-      }, DESKTOP_CONFIG.autoHideMs);
-
-      return () => {
-        if (pulseRef.current) pulseRef.current.stop();
-        if (autoHideRef.current) clearTimeout(autoHideRef.current);
-      };
-    } else {
-      // When hidden, cleanup
-      if (pulseRef.current) pulseRef.current.stop();
-      if (autoHideRef.current) clearTimeout(autoHideRef.current);
-    }
-  }, [visible]);
-
-  // Handle expand/collapse
-  useEffect(() => {
-    Animated.spring(expandAnim, {
-      toValue: expanded ? 1 : 0,
-      tension: 50,
-      friction: 8,
-      useNativeDriver: false,
-    }).start();
-
-    // Stop auto-hide when expanded
-    if (expanded && autoHideRef.current) {
-      clearTimeout(autoHideRef.current);
-      autoHideRef.current = null;
-      progressAnim.setValue(1);
-    }
-  }, [expanded]);
-
-  const openUrl = async (url: string) => {
-    try { await Linking.openURL(url); } catch {}
-  };
-
-  const handleShare = async () => {
-    try { await Share.share({ message: `Try our desktop app: ${DESKTOP_CONFIG.downloadUrl}` }); } catch {}
-  };
-
-  const dismissAnimated = () => {
-    Animated.timing(slideY, { toValue: 400, duration: 200, useNativeDriver: true }).start(() => onDismiss());
-  };
-
-  const stopAnimated = () => {
-    Animated.timing(slideY, { toValue: 400, duration: 200, useNativeDriver: true }).start(() => onStop());
-  };
-
-  const expandHeight = expandAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 210] });
-  const progressWidth = progressAnim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
-
-  if (!visible) return null;
+// ─── MONTHLY CARD ──────────────────────────────────────
+const MonthlyCard: React.FC<{ trigger: number }> = ({ trigger }) => {
+  const net      = overviewStats.thisMonthSales - overviewStats.thisMonthPurchases;
+  const total    = overviewStats.thisMonthSales + overviewStats.thisMonthPurchases;
+  const salesPct = total > 0 ? (overviewStats.thisMonthSales / total) * 100 : 50;
+  const netPct   = Math.round((net / overviewStats.thisMonthSales) * 100);
 
   return (
-    <Animated.View
-      {...panResponder.panHandlers}
-      style={[toastStyles.wrapper, { transform: [{ translateY: slideY }] }]}
-    >
-      {/* Drag handle */}
-      <View style={toastStyles.dragHandle}>
-        <View style={toastStyles.dragBar} />
-      </View>
-
-      {/* Progress bar */}
-      {!expanded && (
-        <View style={toastStyles.progressBg}>
-          <Animated.View style={[toastStyles.progressFill, { width: progressWidth as any }]} />
-        </View>
-      )}
-
-      {/* Header */}
-      <TouchableOpacity style={toastStyles.header} onPress={expanded ? onCollapse : onExpand} activeOpacity={0.9}>
-        <View style={toastStyles.headerLeft}>
-          <Animated.View style={[toastStyles.iconBox, { transform: [{ scale: pulseAnim }] }]}>
-            <Ionicons name="desktop-outline" size={20} color="#FFF" />
-          </Animated.View>
-          <View style={toastStyles.headerTextWrap}>
-            <View style={toastStyles.titleRow}>
-              <Text style={toastStyles.title}>Desktop App</Text>
-              <View style={toastStyles.newTag}><Text style={toastStyles.newTagText}>NEW</Text></View>
-            </View>
-            <Text style={toastStyles.subtitle}>
-              {expanded ? 'Work faster on a bigger screen' : 'Now available for desktop & web!'}
+    <FadeSlide trigger={trigger} delay={300}>
+      <View style={s.monthCard}>
+        <View style={s.sectionRow}>
+          <Text style={s.sectionTitle}>This Month</Text>
+          <View style={s.monthBadge}>
+            <Ionicons name="calendar-outline" size={10} color={colors.primary} />
+            <Text style={s.monthBadgeText}>
+              {new Date().toLocaleDateString('en-IN', {
+                month: 'short', year: 'numeric',
+              })}
             </Text>
           </View>
         </View>
-        <View style={toastStyles.headerRight}>
-          {!expanded && (
-            <TouchableOpacity style={toastStyles.getBtn} onPress={() => openUrl(DESKTOP_CONFIG.downloadUrl)} activeOpacity={0.8}>
-              <Ionicons name="download-outline" size={14} color="#FFF" />
-              <Text style={toastStyles.getBtnText}>Get</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity style={toastStyles.closeBtn} onPress={dismissAnimated} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <Ionicons name="close" size={14} color="#9CA3AF" />
-          </TouchableOpacity>
+
+        {/* Sales */}
+        <View style={s.monthRow}>
+          <View style={s.monthRowLeft}>
+            <View style={[s.monthDot, { backgroundColor: '#4F46E5' }]} />
+            <Text style={s.monthLabel}>Sales</Text>
+          </View>
+          <Text style={s.monthValue}>
+            {formatCurrency(overviewStats.thisMonthSales)}
+          </Text>
         </View>
-      </TouchableOpacity>
-
-      {/* Expanded content */}
-      <Animated.View style={[toastStyles.expandArea, { maxHeight: expandHeight }]}>
-        <View style={toastStyles.expandInner}>
-          {/* Feature chips */}
-          <View style={toastStyles.chipRow}>
-            {[
-              { icon: 'resize-outline', text: 'Bigger Screen', c: '#4F46E5' },
-              { icon: 'sync-outline', text: 'Real-time Sync', c: '#10B981' },
-              { icon: 'flash-outline', text: 'Keyboard Shortcuts', c: '#F59E0B' },
-            ].map((f) => (
-              <View key={f.text} style={toastStyles.chip}>
-                <Ionicons name={f.icon as any} size={11} color={f.c} />
-                <Text style={toastStyles.chipText}>{f.text}</Text>
-              </View>
-            ))}
-          </View>
-
-          {/* Platform buttons */}
-          <View style={toastStyles.platformRow}>
-            <TouchableOpacity style={toastStyles.platformBtn} onPress={() => openUrl(DESKTOP_CONFIG.windowsUrl)} activeOpacity={0.7}>
-              <Ionicons name="logo-windows" size={16} color="#0078D4" />
-              <Text style={toastStyles.platformBtnText}>Windows</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={toastStyles.platformBtn} onPress={() => openUrl(DESKTOP_CONFIG.macUrl)} activeOpacity={0.7}>
-              <Ionicons name="logo-apple" size={16} color="#333" />
-              <Text style={toastStyles.platformBtnText}>macOS</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={toastStyles.platformBtn} onPress={() => openUrl(DESKTOP_CONFIG.webAppUrl)} activeOpacity={0.7}>
-              <Ionicons name="globe-outline" size={16} color="#4F46E5" />
-              <Text style={toastStyles.platformBtnText}>Web App</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Download CTA */}
-          <TouchableOpacity style={toastStyles.downloadBtn} onPress={() => openUrl(DESKTOP_CONFIG.downloadUrl)} activeOpacity={0.85}>
-            <Ionicons name="download-outline" size={16} color="#FFF" />
-            <Text style={toastStyles.downloadBtnText}>Download Free</Text>
-          </TouchableOpacity>
-
-          {/* Footer actions */}
-          <View style={toastStyles.footerRow}>
-            <TouchableOpacity onPress={handleShare} style={toastStyles.footerBtn}>
-              <Ionicons name="share-outline" size={13} color="#6B7280" />
-              <Text style={toastStyles.footerBtnText}>Share</Text>
-            </TouchableOpacity>
-            <View style={toastStyles.footerDot} />
-            <TouchableOpacity onPress={dismissAnimated} style={toastStyles.footerBtn}>
-              <Ionicons name="time-outline" size={13} color="#6B7280" />
-              <Text style={toastStyles.footerBtnText}>Later</Text>
-            </TouchableOpacity>
-            <View style={toastStyles.footerDot} />
-            <TouchableOpacity onPress={stopAnimated} style={toastStyles.footerBtn}>
-              <Ionicons name="close-circle-outline" size={13} color="#D1D5DB" />
-              <Text style={[toastStyles.footerBtnText, { color: '#D1D5DB' }]}>Don't show</Text>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={toastStyles.swipeHint}>↓ Swipe down to dismiss</Text>
+        <View style={s.progressBg}>
+          <View style={[
+            s.progressFill,
+            { width: `${Math.min(salesPct, 100)}%`, backgroundColor: '#4F46E5' },
+          ]} />
         </View>
-      </Animated.View>
-    </Animated.View>
+
+        {/* Purchases */}
+        <View style={[s.monthRow, { marginTop: 14 }]}>
+          <View style={s.monthRowLeft}>
+            <View style={[s.monthDot, { backgroundColor: '#10B981' }]} />
+            <Text style={s.monthLabel}>Purchases</Text>
+          </View>
+          <Text style={s.monthValue}>
+            {formatCurrency(overviewStats.thisMonthPurchases)}
+          </Text>
+        </View>
+        <View style={s.progressBg}>
+          <View style={[
+            s.progressFill,
+            { width: `${100 - salesPct}%`, backgroundColor: '#10B981' },
+          ]} />
+        </View>
+
+        {/* Net margin */}
+        <View style={s.monthNetRow}>
+          <View>
+            <Text style={s.monthNetLabel}>Net Margin</Text>
+            <Text style={s.monthNetSub}>{netPct}% of sales</Text>
+          </View>
+          <View style={s.monthNetRight}>
+            <Text style={[
+              s.monthNetValue,
+              { color: net >= 0 ? '#10B981' : '#EF4444' },
+            ]}>
+              {formatCurrency(net)}
+            </Text>
+            <View style={[
+              s.monthNetBadge,
+              { backgroundColor: net >= 0 ? '#ECFDF5' : '#FEF2F2' },
+            ]}>
+              <Ionicons
+                name={net >= 0 ? 'trending-up' : 'trending-down'}
+                size={10}
+                color={net >= 0 ? '#10B981' : '#EF4444'}
+              />
+              <Text style={[
+                s.monthNetBadgeText,
+                { color: net >= 0 ? '#10B981' : '#EF4444' },
+              ]}>
+                {netPct}%
+              </Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    </FadeSlide>
   );
 };
 
-// ============ MAIN SCREEN ============
+// ─── PENDING PAYMENTS ──────────────────────────────────
+const PendingList: React.FC<{
+  trigger: number;
+  onViewAll: () => void;
+  onCollect: (id: string) => void;
+}> = ({ trigger, onViewAll, onCollect }) => {
+  const total           = pendingPayments.reduce((s, p) => s + p.amount, 0);
+  const avatarColors    = ['#EEF2FF', '#ECFDF5', '#FEF2F2'];
+  const avatarTextColors = [colors.primary, '#10B981', '#EF4444'];
 
-export const DashboardScreen: React.FC = () => {
-  const navigation = useNavigation<RootStackNav>();
-  const { currentBusiness, user } = useAuth();
+  return (
+    <FadeSlide trigger={trigger} delay={360}>
+      <View style={s.pendingCard}>
+        <View style={s.sectionRow}>
+          <View style={s.sectionRowLeft}>
+            <Text style={s.sectionTitle}>Pending Payments</Text>
+            <View style={s.pendingBadge}>
+              <Text style={s.pendingBadgeText}>{formatCurrency(total)}</Text>
+            </View>
+          </View>
+          <TouchableOpacity onPress={onViewAll} style={s.viewAllBtn}>
+            <Text style={s.viewAllBtnText}>See All</Text>
+            <Ionicons name="arrow-forward" size={12} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
 
-  const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [dateFilter, setDateFilter] = useState<DateFilter>('today');
-  const [alerts, setAlerts] = useState<Alert[]>(mockAlerts);
-  const [animationKey, setAnimationKey] = useState(0);
+        {pendingPayments.map((p, i) => (
+          <View
+            key={p.id}
+            style={[
+              s.pendingItem,
+              i === pendingPayments.length - 1 && {
+                borderBottomWidth: 0,
+                paddingBottom: 0,
+              },
+            ]}
+          >
+            <View style={s.pendingLeft}>
+              <View style={[
+                s.pendingAvatar,
+                { backgroundColor: avatarColors[i % avatarColors.length] },
+              ]}>
+                <Text style={[
+                  s.pendingAvatarText,
+                  { color: avatarTextColors[i % avatarTextColors.length] },
+                ]}>
+                  {p.name.charAt(0)}
+                </Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.pendingName} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <View style={s.pendingMeta}>
+                  <View style={s.overduePill}>
+                    <Ionicons name="time-outline" size={9} color="#EF4444" />
+                    <Text style={s.overdueText}>{p.daysOverdue}d overdue</Text>
+                  </View>
+                  <Text style={s.pendingInvoices}>
+                    {p.invoices} inv{p.invoices > 1 ? 's' : ''}
+                  </Text>
+                </View>
+              </View>
+            </View>
 
-  // Toast state
-  const [toastVisible, setToastVisible] = useState(false);
-  const [toastExpanded, setToastExpanded] = useState(false);
-  const [toastStopped, setToastStopped] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const firstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+            <View style={s.pendingRight}>
+              <Text style={s.pendingAmount}>{formatCurrency(p.amount)}</Text>
+              <TouchableOpacity
+                style={s.collectBtn}
+                onPress={() => onCollect(p.partyId)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="checkmark-circle-outline"
+                  size={11}
+                  color={colors.primary}
+                />
+                <Text style={s.collectBtnText}>Collect</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ))}
+      </View>
+    </FadeSlide>
+  );
+};
 
-  const chartData = generateChartData(7);
-
-  useFocusEffect(useCallback(() => { setAnimationKey((p) => p + 1); }, []));
-  useEffect(() => { const t = setTimeout(() => setLoading(false), 800); return () => clearTimeout(t); }, []);
-
-  // ⭐ LOOP: Show toast repeatedly
+// ─── SKELETON ──────────────────────────────────────────
+const Skeleton: React.FC<{
+  w: number | string;
+  h: number;
+  r?: number;
+  style?: any;
+}> = ({ w, h, r = 8, style }) => {
+  const pulse = useRef(new Animated.Value(0.35)).current;
   useEffect(() => {
-    if (toastStopped) return;
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 0.8, duration: 700, useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0.35, duration: 700, useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, []);
+  return (
+    <Animated.View
+      style={[{
+        width: w as any,
+        height: h,
+        borderRadius: r,
+        backgroundColor: '#E5E7EB',
+        opacity: pulse,
+      }, style]}
+    />
+  );
+};
 
-    // First show
-    firstTimerRef.current = setTimeout(() => {
-      setToastVisible(true);
-      setToastExpanded(false);
-    }, DESKTOP_CONFIG.firstShowDelay);
+const LoadingState: React.FC = () => (
+  <View style={{ paddingHorizontal: spacing.base, paddingTop: spacing.md }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 }}>
+      <View style={{ gap: 8 }}>
+        <Skeleton w={100} h={14} />
+        <Skeleton w={140} h={24} />
+        <Skeleton w={160} h={14} />
+      </View>
+      <Skeleton w={130} h={80} r={12} />
+    </View>
+    <Skeleton w="100%" h={180} r={16} style={{ marginBottom: 16 }} />
+    <Skeleton w="100%" h={100} r={16} style={{ marginBottom: 16 }} />
+    <Skeleton w="100%" h={56}  r={12} style={{ marginBottom: 16 }} />
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <Skeleton w={(SCREEN_WIDTH - 42) / 2} h={120} r={14} />
+      <Skeleton w={(SCREEN_WIDTH - 42) / 2} h={120} r={14} />
+    </View>
+  </View>
+);
 
-    // Repeat loop
-    intervalRef.current = setInterval(() => {
-      if (!toastStopped) {
-        setToastVisible(true);
-        setToastExpanded(false);
-      }
-    }, DESKTOP_CONFIG.repeatInterval);
+// ─── MAIN SCREEN ───────────────────────────────────────
+export const DashboardScreen: React.FC = () => {
+  const navigation = useNavigation<Nav>();
+  const { currentBusiness } = useAuth();
 
-    return () => {
-      if (firstTimerRef.current) clearTimeout(firstTimerRef.current);
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, [toastStopped]);
+  const [refreshing,       setRefreshing]       = useState(false);
+  const [loading,          setLoading]          = useState(true);
+  const [trigger,          setTrigger]          = useState(0);
+  const [showDesktopToast, setShowDesktopToast] = useState(false);
 
-  // Dismiss = hide this time, loop continues
-  const handleToastDismiss = useCallback(() => {
-    setToastVisible(false);
-    setToastExpanded(false);
+  useFocusEffect(useCallback(() => setTrigger((p) => p + 1), []));
+
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 800);
+    return () => clearTimeout(t);
   }, []);
 
-  // Stop = hide forever, loop stops
-  const handleToastStop = useCallback(() => {
-    setToastVisible(false);
-    setToastExpanded(false);
-    setToastStopped(true);
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-    if (firstTimerRef.current) {
-      clearTimeout(firstTimerRef.current);
-      firstTimerRef.current = null;
-    }
+  useEffect(() => {
+    const t = setTimeout(() => setShowDesktopToast(true), 5000);
+    return () => clearTimeout(t);
   }, []);
 
   const onRefresh = useCallback(() => {
-    setRefreshing(true); setLoading(true);
-    setTimeout(() => { setRefreshing(false); setLoading(false); }, 1200);
+    setRefreshing(true);
+    setLoading(true);
+    setTimeout(() => {
+      setRefreshing(false);
+      setLoading(false);
+      setTrigger((p) => p + 1);
+    }, 1200);
   }, []);
 
-  const handleAlertDismiss = (id: string) => setAlerts((p) => p.filter((a) => a.id !== id));
-  const handleAlertPress = (alert: Alert) => { if (alert.actionRoute) navigation.navigate(alert.actionRoute as any); };
-  const handleQuickAction = (action: QuickAction) => navigation.navigate(action.route as any);
-  const handleHealthCardPress = (type: string) => {
-    const m: Record<string, string> = { receivables: 'Sales', payables: 'PurchaseList', customers: 'Parties', stock: 'Items', reports: 'Reports' };
-    if (m[type]) navigation.navigate(m[type] as any);
+  const nav = (route: string) => navigation.navigate(route as any);
+
+  const handleOverviewPress = (key: string) => {
+    const map: Record<string, string> = {
+      receivables: 'Sales',
+      payables:    'PurchaseList',
+      reports:     'Reports',
+    };
+    if (map[key]) nav(map[key]);
   };
 
-  const userName = user?.name?.split(' ')[0] || 'User';
   const businessName = currentBusiness?.businessName || 'My Business';
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.cardBackground} />
-      <Header onNotificationPress={() => {}} notificationCount={alerts.length} showSettingsIcon />
+    <View style={s.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <Header
+        onNotificationPress={() =>
+          navigation.navigate('Notifications' as any)
+        }
+        notificationCount={overviewStats.overdueInvoices}
+        showSettingsIcon
+      />
 
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+        style={s.scroll}
+        contentContainerStyle={s.scrollContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} tintColor={colors.primary} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+          />
+        }
       >
-        <GreetingHeader userName={userName} businessName={businessName} animationKey={animationKey} syncStatus={mockSyncStatus} />
-        <QuickActionsGrid actions={mockQuickActions} onActionPress={handleQuickAction} animationKey={animationKey} />
+        {loading && !refreshing ? (
+          <LoadingState />
+        ) : (
+          <>
+            <Greeting
+              businessName={businessName}
+              trigger={trigger}
+              showToast={showDesktopToast}
+              onToastClose={() => setShowDesktopToast(false)}
+              onToastDownload={() => console.log('Download clicked')}
+              onToastLearnMore={() => console.log('Learn more clicked')}
+            />
 
-        {loading ? <SummaryBannerSkeleton /> : (
-          <RevenueOverviewCard
-            data={mockTodaySummary}
-            animationKey={animationKey}
-            onSalesPress={() => navigation.navigate('Sales' as any)}
-            onCollectionsPress={() => navigation.navigate('Sales' as any)}
-            onExpensesPress={() => {}}
-          />
+            <RevenueCard
+              trigger={trigger}
+              onSalesPress={() => nav('Sales')}
+              onCollectionsPress={() => nav('Sales')}
+              onExpensesPress={() => {}}
+            />
+
+            <QuickActions trigger={trigger} onPress={nav} />
+
+            <OverviewStrip
+              trigger={trigger}
+              onPress={() => nav('Sales')}
+            />
+
+            <OverviewCards
+              trigger={trigger}
+              onCardPress={handleOverviewPress}
+            />
+
+            <MonthlyCard trigger={trigger} />
+
+            <PendingList
+              trigger={trigger}
+              onViewAll={() => nav('Sales')}
+              onCollect={(id) => console.log('Collect:', id)}
+            />
+
+            <View style={{ height: 100 }} />
+          </>
         )}
-
-        {!loading && <InvoiceSummaryStrip stats={mockStats} animationKey={animationKey} onPress={() => navigation.navigate('Sales' as any)} />}
-
-        {alerts.length > 0 && (
-          <AnimatedSection delay={350} animationKey={animationKey}>
-            <AlertsSection alerts={alerts} onAlertPress={handleAlertPress} onDismiss={handleAlertDismiss} />
-          </AnimatedSection>
-        )}
-
-        {!loading && <BusinessHealthCards stats={mockStats} animationKey={animationKey} onCardPress={handleHealthCardPress} />}
-
-        <AnimatedSection delay={400} animationKey={animationKey}>
-          <View style={styles.filterSection}>
-            <FilterTabs tabs={dateFilterTabs} activeTab={dateFilter} onTabPress={(k) => setDateFilter(k as DateFilter)} />
-          </View>
-        </AnimatedSection>
-
-        <AnimatedSection delay={450} animationKey={animationKey}>
-          {loading ? <ChartSkeleton /> : <SalesChart data={chartData} onViewDetails={() => navigation.navigate('Reports' as any)} />}
-        </AnimatedSection>
-
-        {!loading && <MonthlyComparisonCard stats={mockStats} animationKey={animationKey} />}
-        {!loading && <CashFlowCard stats={mockStats} animationKey={animationKey} />}
-        {!loading && (
-          <PendingInvoicesList
-            payments={mockPendingPayments}
-            animationKey={animationKey}
-            onViewAll={() => navigation.navigate('Sales' as any)}
-            onCollect={(id) => console.log('Collect:', id)}
-          />
-        )}
-
-        {currentBusiness?.isGSTRegistered && !loading && (
-          <AnimatedSection delay={600} animationKey={animationKey}>
-            <GSTSnapshotCard data={mockGSTSnapshot} onPress={() => navigation.navigate('Reports' as any)} />
-          </AnimatedSection>
-        )}
-
-        <AnimatedSection delay={700} animationKey={animationKey}>
-          <ActivityTimeline activities={mockActivities} onViewAll={() => {}} maxItems={5} />
-        </AnimatedSection>
-
-        <View style={styles.bottomPadding} />
       </ScrollView>
-
-      {/* ⭐ Desktop Toast */}
-      <DesktopToast
-        visible={toastVisible}
-        expanded={toastExpanded}
-        onExpand={() => setToastExpanded(true)}
-        onCollapse={() => setToastExpanded(false)}
-        onDismiss={handleToastDismiss}
-        onStop={handleToastStop}
-      />
     </View>
   );
 };
 
-// ============ DASHBOARD STYLES ============
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-  scrollView: { flex: 1 },
-  scrollContent: { paddingHorizontal: spacing.base, paddingTop: spacing.sm },
-  greetingSection: { marginBottom: spacing.md, paddingTop: spacing.xs },
-  greetingTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  greetingText: { fontSize: 14, color: '#6B7280', fontWeight: '500' },
-  greetingName: { fontSize: 26, fontWeight: '800', color: '#111827', marginTop: 2, letterSpacing: -0.5 },
-  syncBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0FDF4', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, marginTop: 4 },
-  syncDot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
-  syncText: { fontSize: 11, color: '#6B7280', fontWeight: '500' },
-  businessBadge: { flexDirection: 'row', alignItems: 'center', marginTop: 8, backgroundColor: '#EEF2FF', alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, gap: 5 },
-  businessBadgeText: { fontSize: 12, color: colors.primary, fontWeight: '600' },
-  quickActionsSection: { backgroundColor: colors.cardBackground, borderRadius: 16, paddingVertical: spacing.lg, paddingHorizontal: spacing.md, marginBottom: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  sectionHeader: { fontSize: 16, fontWeight: '700', color: '#111827', marginBottom: spacing.md },
-  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-  sectionHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sectionHeaderAction: { fontSize: 13, fontWeight: '600', color: colors.primary },
-  quickActionsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  quickActionTouchable: { width: '30%', marginBottom: spacing.md },
-  quickActionButton: { alignItems: 'center' },
-  quickActionIconWrapper: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginBottom: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.15, shadowRadius: 5, elevation: 4 },
-  quickActionLabel: { fontSize: 12, fontWeight: '600', color: '#374151', textAlign: 'center' },
-  revenueCard: { backgroundColor: colors.cardBackground, borderRadius: 16, padding: spacing.lg, marginBottom: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 3 },
-  revenueMainSection: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  revenueLabel: { fontSize: 13, color: '#6B7280', fontWeight: '500', marginBottom: 4 },
-  revenueAmount: { fontSize: 32, fontWeight: '800', color: '#111827', letterSpacing: -1 },
-  revenueBadgeRow: { flexDirection: 'row', marginTop: 6 },
-  changeBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, gap: 4 },
-  changeBadgeText: { fontSize: 11, fontWeight: '600' },
-  miniCircleChart: { width: 60, height: 60, borderRadius: 30, borderWidth: 4, borderColor: '#E0E7FF', justifyContent: 'center', alignItems: 'center' },
-  miniCircleInner: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#EEF2FF', justifyContent: 'center', alignItems: 'center' },
-  revenueDivider: { height: 1, backgroundColor: '#F3F4F6', marginVertical: spacing.md },
-  revenueStatsRow: { flexDirection: 'row', alignItems: 'center' },
-  revenueStatTile: { flex: 1, alignItems: 'center' },
-  revenueStatIcon: { width: 32, height: 32, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 6 },
-  revenueStatLabel: { fontSize: 11, color: '#9CA3AF', fontWeight: '500', marginBottom: 2 },
-  revenueStatValue: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  revenueStatDivider: { width: 1, height: 40, backgroundColor: '#F3F4F6' },
-  invoiceStrip: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.cardBackground, borderRadius: 12, padding: spacing.md, marginBottom: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
-  invoiceStripItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  invoiceStripIcon: { width: 28, height: 28, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  invoiceStripValue: { fontSize: 16, fontWeight: '700', color: '#111827' },
-  invoiceStripLabel: { fontSize: 10, color: '#9CA3AF', fontWeight: '500' },
-  invoiceStripDivider: { width: 1, height: 30, backgroundColor: '#F3F4F6', marginHorizontal: 4 },
-  healthSection: { marginBottom: spacing.md },
-  healthGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
-  healthCard: { width: (SCREEN_WIDTH - spacing.base * 2 - 10) / 2, backgroundColor: colors.cardBackground, borderRadius: 14, padding: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
-  healthCardIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-  healthCardLabel: { fontSize: 12, color: '#9CA3AF', fontWeight: '500', marginBottom: 2 },
-  healthCardValue: { fontSize: 18, fontWeight: '800', color: '#111827', marginBottom: 2 },
-  healthCardSubtitle: { fontSize: 11, fontWeight: '500' },
-  filterSection: { marginVertical: spacing.sm },
-  monthlyCard: { backgroundColor: colors.cardBackground, borderRadius: 16, padding: spacing.lg, marginBottom: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  monthBadge: { backgroundColor: '#EEF2FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  monthBadgeText: { fontSize: 11, fontWeight: '600', color: colors.primary },
-  monthlyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  monthlyRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  monthlyDot: { width: 8, height: 8, borderRadius: 4 },
-  monthlyLabel: { fontSize: 14, color: '#6B7280', fontWeight: '500' },
-  monthlyValue: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  progressBarBg: { height: 6, backgroundColor: '#F3F4F6', borderRadius: 3, overflow: 'hidden', marginBottom: 4 },
-  progressBarFill: { height: 6, borderRadius: 3 },
-  monthlyNetRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: '#F3F4F6' },
-  monthlyNetLabel: { fontSize: 14, color: '#374151', fontWeight: '600' },
-  monthlyNetValue: { fontSize: 18, fontWeight: '800' },
-  cashFlowCard: { backgroundColor: colors.cardBackground, borderRadius: 16, padding: spacing.lg, marginBottom: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  cashFlowBarContainer: { marginBottom: spacing.md },
-  cashFlowBar: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: '#F3F4F6' },
-  cashFlowBarIn: { backgroundColor: '#10B981' },
-  cashFlowBarOut: { backgroundColor: '#EF4444' },
-  cashFlowLegend: { flexDirection: 'row', justifyContent: 'space-between' },
-  cashFlowLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cashFlowLegendDot: { width: 8, height: 8, borderRadius: 4 },
-  cashFlowLegendLabel: { fontSize: 11, color: '#9CA3AF', fontWeight: '500' },
-  cashFlowLegendValue: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  pendingCard: { backgroundColor: colors.cardBackground, borderRadius: 16, padding: spacing.lg, marginBottom: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
-  pendingTotalBadge: { backgroundColor: '#FEF2F2', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  pendingTotalText: { fontSize: 12, fontWeight: '700', color: '#EF4444' },
-  pendingItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' },
-  pendingItemLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  pendingAvatar: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#EEF2FF', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  pendingAvatarText: { fontSize: 16, fontWeight: '700', color: colors.primary },
-  pendingItemInfo: { flex: 1 },
-  pendingItemName: { fontSize: 14, fontWeight: '600', color: '#111827', marginBottom: 3 },
-  pendingItemMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  overdueBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FEF2F2', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  overdueText: { fontSize: 10, color: '#EF4444', fontWeight: '600' },
-  pendingItemInvoices: { fontSize: 11, color: '#9CA3AF', fontWeight: '500' },
-  pendingItemRight: { alignItems: 'flex-end', gap: 6 },
-  pendingItemAmount: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  collectButton: { backgroundColor: '#EEF2FF', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 6 },
-  collectButtonText: { fontSize: 11, fontWeight: '700', color: colors.primary },
-  bottomPadding: { height: 120 },
-});
+// ─── STYLES ────────────────────────────────────────────
+const CARD_RADIUS = 18;
 
-// ============ TOAST STYLES ============
-const toastStyles = StyleSheet.create({
-  wrapper: {
-    position: 'absolute',
-    bottom: TOAST_BOTTOM,
-    left: 14,
-    right: 14,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    shadowColor: '#1a1a2e',
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    elevation: 25,
-    borderWidth: 1.5,
-    borderColor: '#E0E7FF',
-    overflow: 'hidden',
-    zIndex: 99999,
+const s = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F1F5F9',
   },
-  dragHandle: {
-    alignItems: 'center',
-    paddingTop: 8,
-    paddingBottom: 2,
-  },
-  dragBar: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#E5E7EB',
-  },
-  progressBg: {
-    height: 3,
-    backgroundColor: '#F3F4F6',
-    marginHorizontal: 14,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: 3,
-    backgroundColor: '#4F46E5',
-    borderRadius: 2,
-  },
-  header: {
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: 20 },
+
+  // ── Greeting ──────────────────────────────────────────
+  greetingWrap: {
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.sm + 2,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingTop: 8,
-    paddingBottom: 12,
+    alignItems: 'flex-start',
   },
-  headerLeft: {
+  greetingLeft: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  greetingLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
-    gap: 10,
+    gap: 5,
+    marginBottom: 2,
   },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#4F46E5',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#4F46E5',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 6,
+  greetingEmoji: { fontSize: 14 },
+  greetingLabel: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
   },
-  headerTextWrap: {
-    flex: 1,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  newTag: {
-    backgroundColor: '#EF4444',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  newTagText: {
-    fontSize: 8,
+  greetingDay: {
+    fontSize: 27,
     fontWeight: '800',
-    color: '#FFF',
-    letterSpacing: 0.5,
+    color: '#111827',
+    marginTop: 1,
+    letterSpacing: -0.6,
   },
-  subtitle: {
-    fontSize: 12,
+  greetingDate: {
+    fontSize: 13,
     color: '#9CA3AF',
     fontWeight: '500',
     marginTop: 2,
   },
-  headerRight: {
+  businessTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  getBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#4F46E5',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 10,
     gap: 5,
-    shadowColor: '#4F46E5',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  getBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFF',
-  },
-  closeBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#F3F4F6',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  expandArea: {
-    overflow: 'hidden',
-  },
-  expandInner: {
-    paddingHorizontal: 14,
-    paddingBottom: 14,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    gap: 6,
-    marginBottom: 12,
-    flexWrap: 'wrap',
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-    gap: 4,
+    marginTop: 10,
+    marginBottom: spacing.md,
+    marginHorizontal: spacing.base,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: 'rgba(99,102,241,0.15)',
   },
-  chipText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#374151',
+  businessTagDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
   },
-  platformRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 10,
-  },
-  platformBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F8FAFC',
-    paddingVertical: 10,
-    borderRadius: 10,
-    gap: 6,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  platformBtnText: {
+  businessTagText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#374151',
+    color: colors.primary,
+    fontWeight: '700',
   },
-  downloadBtn: {
+
+  // ── Revenue Card ──────────────────────────────────────
+  revenueCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: CARD_RADIUS,
+    padding: spacing.lg,
+    marginHorizontal: spacing.base,
+    marginBottom: spacing.md,
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 4,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(79,70,229,0.06)',
+  },
+  revBgCircle1: {
+    position: 'absolute',
+    top: -40,
+    right: -40,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(238,242,255,0.8)',
+  },
+  revBgCircle2: {
+    position: 'absolute',
+    bottom: -30,
+    left: -20,
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: 'rgba(236,253,245,0.6)',
+  },
+  revenueTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  revenueLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#4F46E5',
-    paddingVertical: 12,
-    borderRadius: 12,
     gap: 6,
-    marginBottom: 10,
-    shadowColor: '#4F46E5',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
+    marginBottom: 4,
+  },
+  revenueLabelDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#4F46E5',
+  },
+  revenueLabel: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '600',
+  },
+  revenueAmount: {
+    fontSize: 33,
+    fontWeight: '800',
+    color: '#111827',
+    letterSpacing: -1,
+    marginBottom: 6,
+  },
+  changePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    gap: 4,
+  },
+  changePillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  revenueCircle: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: 3,
+    borderColor: '#E0E7FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F8F9FF',
+  },
+  revenueCircleInner: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#EEF2FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  revenueDivider: {
+    height: 1,
+    backgroundColor: '#F3F4F6',
+    marginVertical: spacing.md,
+  },
+  revenueStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  revenueStat: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  revenueStatIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  revenueStatLabel: {
+    fontSize: 11,
+    color: '#9CA3AF',
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  revenueStatValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  revenueStatSep: {
+    width: 1,
+    height: 40,
+    backgroundColor: '#F3F4F6',
+  },
+
+  // ── Quick Actions ─────────────────────────────────────
+  qaCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: CARD_RADIUS,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.md,
+    marginHorizontal: spacing.base,
+    marginBottom: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+  },
+  qaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  qaItem: {
+    width: '30%',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  qaIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
     shadowRadius: 6,
     elevation: 5,
   },
-  downloadBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFF',
+  qaLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#374151',
+    textAlign: 'center',
   },
-  footerRow: {
-    flexDirection: 'row',
+  qaCountBadge: {
+    backgroundColor: '#EEF2FF',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    marginBottom: 4,
+    marginBottom: spacing.md,
   },
-  footerBtn: {
+  qaCountText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+
+  // ── Section helpers ───────────────────────────────────
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#111827',
+    letterSpacing: -0.3,
+  },
+  sectionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  sectionRow2: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.base,
+  },
+  sectionRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  viewAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginBottom: spacing.md,
+  },
+  viewAllBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+
+  // ── Overview Strip ────────────────────────────────────
+  stripCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: spacing.md,
+    marginHorizontal: spacing.base,
+    marginBottom: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+  },
+  stripItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stripIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  stripValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  stripLabel: {
+    fontSize: 10,
+    color: '#9CA3AF',
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  stripDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: '#F3F4F6',
+    marginHorizontal: 4,
+  },
+  stripChevronWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#EEF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // ── Overview Cards ────────────────────────────────────
+  overviewGrid: {
+    flexDirection: 'row',
+    gap: 10,
+    marginHorizontal: spacing.base,
+    marginBottom: spacing.md,
+  },
+  overviewCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+    borderWidth: 1.5,
+  },
+  overviewIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  overviewLabel: {
+    fontSize: 12,
+    color: '#9CA3AF',
+    fontWeight: '600',
+    marginBottom: 3,
+  },
+  overviewValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#111827',
+    marginBottom: 4,
+    letterSpacing: -0.5,
+  },
+  overviewSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  overviewSub: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
+  // ── Monthly Card ──────────────────────────────────────
+  monthCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: CARD_RADIUS,
+    padding: spacing.lg,
+    marginHorizontal: spacing.base,
+    marginBottom: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+  },
+  monthBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    paddingHorizontal: 2,
+    borderRadius: 8,
+    marginBottom: spacing.md,
   },
-  footerBtnText: {
+  monthBadgeText: {
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  monthRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 7,
+  },
+  monthRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  monthDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  monthLabel: {
+    fontSize: 14,
     color: '#6B7280',
+    fontWeight: '600',
   },
-  footerDot: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: '#D1D5DB',
+  monthValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#111827',
   },
-  swipeHint: {
-    fontSize: 9,
-    color: '#D1D5DB',
-    textAlign: 'center',
+  progressBg: {
+    height: 7,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginBottom: 4,
+  },
+  progressFill: {
+    height: 7,
+    borderRadius: 4,
+  },
+  monthNetRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+  },
+  monthNetLabel: {
+    fontSize: 14,
+    color: '#374151',
+    fontWeight: '700',
+  },
+  monthNetSub: {
+    fontSize: 11,
+    color: '#9CA3AF',
     fontWeight: '500',
+    marginTop: 2,
+  },
+  monthNetRight: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  monthNetValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  monthNetBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  monthNetBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+
+  // ── Pending Payments ──────────────────────────────────
+  pendingCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: CARD_RADIUS,
+    padding: spacing.lg,
+    marginHorizontal: spacing.base,
+    marginBottom: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
+  },
+  pendingBadge: {
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.15)',
+  },
+  pendingBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#EF4444',
+  },
+  pendingItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  pendingLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  pendingAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  pendingAvatarText: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  pendingName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 4,
+  },
+  pendingMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  overduePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  overdueText: {
+    fontSize: 10,
+    color: '#EF4444',
+    fontWeight: '700',
+  },
+  pendingInvoices: {
+    fontSize: 11,
+    color: '#9CA3AF',
+    fontWeight: '500',
+  },
+  pendingRight: {
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  pendingAmount: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  collectBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(99,102,241,0.15)',
+  },
+  collectBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
   },
 });
 
