@@ -24,7 +24,9 @@ import NewInvoiceScreen from '../screens/NewInvoiceScreen';
 import PurchaseEntryScreen from '../screens/PurchaseEntryScreen';
 import ItemsScreen from '../screens/ItemsScreen';
 import PartiesScreen from '../screens/PartiesScreen';
-import StockScreen from '../screens/StockScreen';
+// ✅ UPDATED: Stock screens (separated)
+import StockListScreen from '../screens/StockListScreen';
+import StockDetailScreen from '../screens/StockDetailScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 import EWayBillScreen from '../screens/EWayBillScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -67,9 +69,13 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
     switch (key) {
       case 'Dashboard':
       case 'Sales':
-      case 'Stock':
       case 'Reports':
         navigation.navigate(key as keyof MainTabParamList);
+        break;
+
+      // ✅ UPDATED: Navigate to StockList instead of Stock
+      case 'Stock':
+        parentNav?.navigate('StockList');
         break;
 
       case 'PurchaseEntry':
@@ -161,7 +167,18 @@ const MainTabs = () => (
   >
     <Tab.Screen name="Dashboard" component={DashboardScreen} />
     <Tab.Screen name="Sales" component={SalesScreen} />
-    <Tab.Screen name="Stock" component={StockScreen} />
+    {/* ✅ UPDATED: Stock tab now points to StockList */}
+    <Tab.Screen 
+      name="Stock" 
+      component={StockListScreen}
+      listeners={({ navigation }) => ({
+        tabPress: (e) => {
+          e.preventDefault();
+          const parentNav = navigation.getParent<NativeStackNavigationProp<RootStackParamList>>();
+          parentNav?.navigate('StockList');
+        },
+      })}
+    />
     <Tab.Screen name="Reports" component={ReportsScreen} />
   </Tab.Navigator>
 );
@@ -233,6 +250,25 @@ const MainStack = () => (
     <Stack.Screen 
       name="SalesList" 
       component={SalesListScreen} 
+    />
+
+    {/* ═══════════════════════════════════════════════════════════ */}
+    {/* ✅ Stock Screens (NEW: Separated List & Detail) */}
+    {/* ═══════════════════════════════════════════════════════════ */}
+    <Stack.Screen 
+      name="StockList" 
+      component={StockListScreen}
+      options={{ 
+        animation: 'slide_from_right',
+      }}
+    />
+    <Stack.Screen 
+      name="StockDetail" 
+      component={StockDetailScreen}
+      options={{ 
+        animation: 'slide_from_bottom',
+        presentation: 'card',
+      }}
     />
 
     {/* ═══════════════════════════════════════════════════════════ */}
